@@ -70,6 +70,7 @@ add_library(falconpatch SHARED
     src/modules/intent_module.c
     src/modules/jni_module.c
     src/modules/math_module.c
+    src/modules/memory_module.c
     src/modules/method_hook.c
     src/modules/ui_module.c
     src/modules/unity_module.c

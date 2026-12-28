@@ -15,7 +15,7 @@ shared table.
 ## Built-In Modules
 
 - [`jni`](jni.md): selected Android/JNI access and `Java.use(...)` reflection
-- [`app`](app.md): package, SDK, foreground, and activity state
+- [`app`](app.md): package, SDK, foreground/activity state, activity control, and floating windows
 - [`assets`](assets.md): injected asset lookup, reads, and UI handles
 - [`ui`](ui.md): toast, overlays, XML loading, and view inspection
 - [`gui`](gui.md): compatibility alias for `ui`
@@ -23,6 +23,7 @@ shared table.
 - [`intent`](intent.md): activity and broadcast intents
 - [`unity3d`](unity3d.md): Unity (IL2CPP/Mono) scene, object, and component inspection
 - [`math`](math.md): game-math helpers, vectors, and world-to-screen projection
+- [`memory`](memory.md): module offsets, typed read/write, pointer chains, and signature scans
 
 Imported APIs are available only after loading their module:
 

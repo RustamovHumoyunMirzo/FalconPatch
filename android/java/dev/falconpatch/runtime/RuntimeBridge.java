@@ -2,10 +2,15 @@ package dev.falconpatch.runtime;
 
 import android.app.Activity;
 import android.app.Application;
+import android.app.Dialog;
+import android.content.ComponentCallbacks2;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -679,12 +684,20 @@ public final class RuntimeBridge {
                 if (overlay == null) {
                     return false;
                 }
-                View detach = overlay.isMenu && overlay.menuRoot != null
-                        ? overlay.menuRoot : overlay.view;
-                if (detach != null) {
-                    ViewGroup parent = (ViewGroup) detach.getParent();
-                    if (parent != null) {
-                        parent.removeView(detach);
+                if (overlay.isWindow && overlay.window != null) {
+                    try {
+                        overlay.window.dismiss();
+                    } catch (Throwable ignored) {
+                        // The window may already be gone with its activity.
+                    }
+                } else {
+                    View detach = overlay.isMenu && overlay.menuRoot != null
+                            ? overlay.menuRoot : overlay.view;
+                    if (detach != null) {
+                        ViewGroup parent = (ViewGroup) detach.getParent();
+                        if (parent != null) {
+                            parent.removeView(detach);
+                        }
                     }
                 }
                 removeElementsForOverlay(id);
@@ -881,6 +894,133 @@ public final class RuntimeBridge {
         });
     }
 
+    public static String[] activityList(Context context) {
+        try {
+            PackageManager manager = context.getPackageManager();
+            PackageInfo info = manager.getPackageInfo(context.getPackageName(),
+                    PackageManager.GET_ACTIVITIES);
+            ActivityInfo[] activities = info.activities;
+            if (activities == null) {
+                return new String[0];
+            }
+            String[] names = new String[activities.length];
+            for (int i = 0; i < activities.length; i++) {
+                names[i] = activities[i].name;
+            }
+            return names;
+        } catch (Throwable error) {
+            return new String[0];
+        }
+    }
+
+    public static boolean finishCurrentActivity() {
+        final Activity activity = currentActivity.get();
+        if (activity == null) {
+            return false;
+        }
+        return runOnMainSync(new MainBooleanTask() {
+            @Override
+            public boolean run() {
+                activity.finish();
+                return true;
+            }
+        });
+    }
+
+    public static boolean finishAffinity() {
+        final Activity activity = currentActivity.get();
+        if (activity == null) {
+            return false;
+        }
+        return runOnMainSync(new MainBooleanTask() {
+            @Override
+            public boolean run() {
+                activity.finishAffinity();
+                return true;
+            }
+        });
+    }
+
+    public static int createWindow(final String title) {
+        final Activity activity = currentActivity.get();
+        if (activity == null) {
+            return 0;
+        }
+        final int id = nextOverlayId++;
+        return runOnMainSync(new MainIntTask() {
+            @Override
+            public int run() {
+                try {
+                    OverlayState state = new OverlayState(id);
+                    state.isWindow = true;
+
+                    LinearLayout panel = new LinearLayout(activity);
+                    panel.setOrientation(LinearLayout.VERTICAL);
+                    panel.setPadding(dp(activity, 12), dp(activity, 12),
+                            dp(activity, 12), dp(activity, 12));
+
+                    Dialog dialog = new Dialog(activity);
+                    if (title != null && title.length() > 0) {
+                        dialog.setTitle(title);
+                    }
+                    dialog.setContentView(panel);
+
+                    state.view = panel;
+                    state.window = dialog;
+                    OVERLAYS.put(id, state);
+                    dialog.show();
+                    pushEvent("ui:window:add:" + id);
+                    return id;
+                } catch (Throwable error) {
+                    Log.e(TAG, "Could not create window.", error);
+                    return 0;
+                }
+            }
+        });
+    }
+
+    public static boolean showWindow(final int id) {
+        return runOnMainSync(new MainBooleanTask() {
+            @Override
+            public boolean run() {
+                OverlayState state = OVERLAYS.get(id);
+                if (state == null || !state.isWindow || state.window == null) {
+                    return false;
+                }
+                state.window.show();
+                return true;
+            }
+        });
+    }
+
+    public static boolean hideWindow(final int id) {
+        return runOnMainSync(new MainBooleanTask() {
+            @Override
+            public boolean run() {
+                OverlayState state = OVERLAYS.get(id);
+                if (state == null || !state.isWindow || state.window == null) {
+                    return false;
+                }
+                state.window.hide();
+                return true;
+            }
+        });
+    }
+
+    public static boolean setWindowTitle(final int id, final String title) {
+        return runOnMainSync(new MainBooleanTask() {
+            @Override
+            public boolean run() {
+                OverlayState state = OVERLAYS.get(id);
+                if (state == null || !state.isWindow || state.window == null) {
+                    return false;
+                }
+                state.window.setTitle(title == null ? "" : title);
+                return true;
+            }
+        });
+    }
+
     public static int screenWidth() {
         Context context = currentContext();
         return context == null ? 0 : context.getResources().getDisplayMetrics().widthPixels;
@@ -1013,47 +1153,77 @@ public final class RuntimeBridge {
                 new Application.ActivityLifecycleCallbacks() {
                     @Override
                     public void onActivityCreated(Activity activity, Bundle state) {
-                        pushEvent("activity:created:" + activity.getClass().getName());
+                        String name = activity.getClass().getName();
+                        pushEvent("activity:created:" + name);
+                        pushEvent("onCreate:" + name);
                     }
 
                     @Override
                     public void onActivityStarted(Activity activity) {
+                        String name = activity.getClass().getName();
                         currentActivity = new WeakReference<Activity>(activity);
-                        pushEvent("activity:started:" + activity.getClass().getName());
+                        pushEvent("activity:started:" + name);
+                        pushEvent("onStart:" + name);
                         attachPendingOverlays(activity);
                         flushPendingOverlay(activity);
                     }
 
                     @Override
                     public void onActivityResumed(Activity activity) {
+                        String name = activity.getClass().getName();
                         currentActivity = new WeakReference<Activity>(activity);
-                        pushEvent("activity:resumed:" + activity.getClass().getName());
+                        pushEvent("activity:resumed:" + name);
+                        pushEvent("onResume:" + name);
                         attachPendingOverlays(activity);
                         flushPendingOverlay(activity);
                     }
 
                     @Override
                     public void onActivityPaused(Activity activity) {
-                        pushEvent("activity:paused:" + activity.getClass().getName());
+                        String name = activity.getClass().getName();
+                        pushEvent("activity:paused:" + name);
+                        pushEvent("onPause:" + name);
                     }
 
                     @Override
                     public void onActivityStopped(Activity activity) {
+                        String name = activity.getClass().getName();
                         Activity current = currentActivity.get();
                         if (current == activity) {
                             currentActivity = new WeakReference<Activity>(null);
                         }
-                        pushEvent("activity:stopped:" + activity.getClass().getName());
+                        pushEvent("activity:stopped:" + name);
+                        pushEvent("onStop:" + name);
                     }
 
                     @Override
-                    public void onActivitySaveInstanceState(Activity activity, Bundle state) {}
+                    public void onActivitySaveInstanceState(Activity activity, Bundle state) {
+                        pushEvent("onSaveInstanceState:" + activity.getClass().getName());
+                    }
 
                     @Override
                     public void onActivityDestroyed(Activity activity) {
-                        pushEvent("activity:destroyed:" + activity.getClass().getName());
+                        String name = activity.getClass().getName();
+                        pushEvent("activity:destroyed:" + name);
+                        pushEvent("onDestroy:" + name);
                     }
                 });
+        appContext.registerComponentCallbacks(new ComponentCallbacks2() {
+            @Override
+            public void onTrimMemory(int level) {
+                pushEvent("onTrimMemory:" + level);
+            }
+
+            @Override
+            public void onLowMemory() {
+                pushEvent("onLowMemory");
+            }
+
+            @Override
+            public void onConfigurationChanged(Configuration newConfig) {
+                pushEvent("onConfigurationChanged:" + newConfig.orientation);
+            }
+        });
         lifecycleRegistered = true;
     }
 
@@ -1787,6 +1957,11 @@ public final class RuntimeBridge {
         View menuRoot;
         LinearLayout menuGroup;
         Button menuLauncher;
+
+        // Window state, for app.createWindow (a floating Dialog whose content
+        // panel is `view`, so the element system can target it).
+        boolean isWindow;
+        Dialog window;
         float menuDownRawX;
         float menuDownRawY;
         int menuDownLeft;
