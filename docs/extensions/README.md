@@ -21,6 +21,8 @@ shared table.
 - [`gui`](gui.md): compatibility alias for `ui`
 - [`events`](events.md): lifecycle and custom event polling
 - [`intent`](intent.md): activity and broadcast intents
+- [`unity3d`](unity3d.md): Unity (IL2CPP/Mono) scene, object, and component inspection
+- [`math`](math.md): game-math helpers, vectors, and world-to-screen projection
 
 Imported APIs are available only after loading their module:
 

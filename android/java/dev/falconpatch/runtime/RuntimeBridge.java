@@ -679,15 +679,204 @@ public final class RuntimeBridge {
                 if (overlay == null) {
                     return false;
                 }
-                if (overlay.view != null) {
-                    ViewGroup parent = (ViewGroup) overlay.view.getParent();
+                View detach = overlay.isMenu && overlay.menuRoot != null
+                        ? overlay.menuRoot : overlay.view;
+                if (detach != null) {
+                    ViewGroup parent = (ViewGroup) detach.getParent();
                     if (parent != null) {
-                        parent.removeView(overlay.view);
+                        parent.removeView(detach);
                     }
                 }
                 removeElementsForOverlay(id);
                 pushEvent("ui:overlay:remove:" + id);
                 return true;
+            }
+        });
+    }
+
+    public static int createOverlayMenu(final String title) {
+        final Activity activity = currentActivity.get();
+        if (activity == null) {
+            return 0;
+        }
+        final int id = nextOverlayId++;
+        return runOnMainSync(new MainIntTask() {
+            @Override
+            public int run() {
+                final OverlayState state = new OverlayState(id);
+                state.isMenu = true;
+
+                FrameLayout host = new FrameLayout(activity);
+                host.setClickable(false);
+                host.setClipChildren(false);
+                host.setClipToPadding(false);
+
+                LinearLayout group = new LinearLayout(activity);
+                group.setOrientation(LinearLayout.VERTICAL);
+                group.setClipChildren(false);
+                group.setClipToPadding(false);
+                FrameLayout.LayoutParams groupParams = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        Gravity.TOP | Gravity.START);
+                groupParams.leftMargin = dp(activity, 16);
+                groupParams.topMargin = dp(activity, 96);
+                group.setLayoutParams(groupParams);
+
+                Button launcher = new Button(activity);
+                launcher.setAllCaps(false);
+                launcher.setText(title == null || title.length() == 0
+                        ? "FalconPatch" : title);
+                group.addView(launcher, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                LinearLayout panel = new LinearLayout(activity);
+                panel.setOrientation(LinearLayout.VERTICAL);
+                panel.setVisibility(View.GONE);
+                panel.setBackgroundColor(0xdd20242a);
+                panel.setPadding(dp(activity, 8), dp(activity, 8),
+                        dp(activity, 8), dp(activity, 8));
+                group.addView(panel, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                host.addView(group);
+
+                state.view = panel;
+                state.menuRoot = host;
+                state.menuGroup = group;
+                state.menuLauncher = launcher;
+                attachMenuDrag(state);
+                OVERLAYS.put(id, state);
+
+                activity.addContentView(host, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT));
+                pushEvent("ui:menu:add:" + id);
+                return id;
+            }
+        });
+    }
+
+    public static boolean toggleMenu(final int id) {
+        return runOnMainSync(new MainBooleanTask() {
+            @Override
+            public boolean run() {
+                OverlayState state = OVERLAYS.get(id);
+                if (state == null || !state.isMenu) {
+                    return false;
+                }
+                setMenuExpandedOnMain(state, !state.menuExpanded);
+                return true;
+            }
+        });
+    }
+
+    public static boolean setMenuExpanded(final int id, final boolean expanded) {
+        return runOnMainSync(new MainBooleanTask() {
+            @Override
+            public boolean run() {
+                OverlayState state = OVERLAYS.get(id);
+                if (state == null || !state.isMenu) {
+                    return false;
+                }
+                setMenuExpandedOnMain(state, expanded);
+                return true;
+            }
+        });
+    }
+
+    public static boolean setMenuTitle(final int id, final String title) {
+        return runOnMainSync(new MainBooleanTask() {
+            @Override
+            public boolean run() {
+                OverlayState state = OVERLAYS.get(id);
+                if (state == null || !state.isMenu || state.menuLauncher == null) {
+                    return false;
+                }
+                state.menuLauncher.setText(title == null ? "" : title);
+                return true;
+            }
+        });
+    }
+
+    public static boolean setMenuDraggable(final int id, final boolean draggable) {
+        return runOnMainSync(new MainBooleanTask() {
+            @Override
+            public boolean run() {
+                OverlayState state = OVERLAYS.get(id);
+                if (state == null || !state.isMenu) {
+                    return false;
+                }
+                state.menuDraggable = draggable;
+                return true;
+            }
+        });
+    }
+
+    public static boolean setMenuPosition(final int id, final int x, final int y) {
+        return runOnMainSync(new MainBooleanTask() {
+            @Override
+            public boolean run() {
+                OverlayState state = OVERLAYS.get(id);
+                if (state == null || !state.isMenu || state.menuGroup == null) {
+                    return false;
+                }
+                FrameLayout.LayoutParams params =
+                        (FrameLayout.LayoutParams) state.menuGroup.getLayoutParams();
+                params.leftMargin = dp(state.menuGroup.getContext(), x);
+                params.topMargin = dp(state.menuGroup.getContext(), y);
+                state.menuGroup.setLayoutParams(params);
+                return true;
+            }
+        });
+    }
+
+    private static void setMenuExpandedOnMain(OverlayState state, boolean expanded) {
+        if (state.view != null) {
+            state.view.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        }
+        state.menuExpanded = expanded;
+        pushEvent("ui:menu:" + (expanded ? "expand:" : "collapse:") + state.id);
+    }
+
+    private static void attachMenuDrag(final OverlayState state) {
+        final int slop = dp(state.menuLauncher.getContext(), 6);
+        state.menuLauncher.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View view, android.view.MotionEvent event) {
+                FrameLayout.LayoutParams params =
+                        (FrameLayout.LayoutParams) state.menuGroup.getLayoutParams();
+                switch (event.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN:
+                        state.menuDownRawX = event.getRawX();
+                        state.menuDownRawY = event.getRawY();
+                        state.menuDownLeft = params.leftMargin;
+                        state.menuDownTop = params.topMargin;
+                        state.menuDragged = false;
+                        return true;
+                    case android.view.MotionEvent.ACTION_MOVE:
+                        if (state.menuDraggable) {
+                            int dx = (int) (event.getRawX() - state.menuDownRawX);
+                            int dy = (int) (event.getRawY() - state.menuDownRawY);
+                            if (Math.abs(dx) > slop || Math.abs(dy) > slop) {
+                                state.menuDragged = true;
+                            }
+                            params.leftMargin = Math.max(0, state.menuDownLeft + dx);
+                            params.topMargin = Math.max(0, state.menuDownTop + dy);
+                            state.menuGroup.setLayoutParams(params);
+                        }
+                        return true;
+                    case android.view.MotionEvent.ACTION_UP:
+                    case android.view.MotionEvent.ACTION_CANCEL:
+                        if (!state.menuDragged) {
+                            setMenuExpandedOnMain(state, !state.menuExpanded);
+                        }
+                        return true;
+                    default:
+                        return false;
+                }
             }
         });
     }
@@ -1578,7 +1767,7 @@ public final class RuntimeBridge {
 
     private static final class OverlayState {
         final int id;
-        FrameLayout view;
+        ViewGroup view;
         int width = ViewGroup.LayoutParams.MATCH_PARENT;
         int height = ViewGroup.LayoutParams.WRAP_CONTENT;
         int gravity = Gravity.TOP | Gravity.START;
@@ -1587,6 +1776,21 @@ public final class RuntimeBridge {
         int backgroundColor = Color.TRANSPARENT;
         float alpha = 1f;
         boolean visible = true;
+
+        // Overlay-menu ("mod menu") state. When isMenu is set, `view` is the
+        // collapsible content panel, while menuRoot/menuGroup/menuLauncher hold
+        // the full-screen host, the draggable group, and the launcher button.
+        boolean isMenu;
+        boolean menuExpanded;
+        boolean menuDraggable = true;
+        boolean menuDragged;
+        View menuRoot;
+        LinearLayout menuGroup;
+        Button menuLauncher;
+        float menuDownRawX;
+        float menuDownRawY;
+        int menuDownLeft;
+        int menuDownTop;
 
         OverlayState(int id) {
             this.id = id;

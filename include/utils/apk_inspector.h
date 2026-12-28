@@ -47,6 +47,18 @@ typedef struct {
     int has_manifest;
 } ManifestInfo;
 
+typedef enum {
+    UNITY_BACKEND_UNKNOWN = 0,
+    UNITY_BACKEND_MONO = 1,
+    UNITY_BACKEND_IL2CPP = 2
+} UnityScriptingBackend;
+
+typedef struct {
+    int is_unity;
+    UnityScriptingBackend backend;
+    char version[64];
+} UnityInfo;
+
 typedef struct {
     const char *path;
     int is_apk;
@@ -68,6 +80,7 @@ typedef struct {
     unsigned char cert_sha256[32];
     int has_cert;
     ManifestInfo manifest;
+    UnityInfo unity;
 } ApkInfo;
 
 int fpatch_inspect_apk(const char *apk_path, ApkInfo *info);

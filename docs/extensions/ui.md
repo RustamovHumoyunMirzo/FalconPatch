@@ -58,6 +58,48 @@ Overlay methods:
 | `clear()` | remove all child elements |
 | `remove()` | detach the overlay |
 
+## `addOverlayMenu()`
+
+Creates a mod-menu-style floating overlay: a draggable launcher button attached
+to the current activity that, when tapped, expands a collapsible panel of
+customizable controls. Drag the launcher anywhere on screen to move the whole
+menu. It returns a menu handle, or `nil` if no activity is foreground. An
+optional title sets the launcher's label (default `"FalconPatch"`).
+
+```lua
+local menu = ui.addOverlayMenu("Mods")
+menu:position(24, 120)
+
+local godmode = menu:addSwitch("God mode")
+godmode:setChecked(false)
+
+menu:addCheckbox("Verbose logging")
+menu:addButton("Reset")
+menu:addText("v1.9.0")
+```
+
+The launcher toggles the panel on tap; a short press that does not move is a
+tap, while a press that moves past a small threshold drags the menu instead.
+Tapping emits `ui:menu:expand:<id>` / `ui:menu:collapse:<id>` events, so a script
+can react with the `events` module.
+
+A menu handle shares the element factories below (`addSwitch`, `addCheckbox`,
+`addButton`, `addText`, `addList`, `addHLayout`, ...), which add controls into
+the panel, plus these menu controls:
+
+| Method | Effect |
+| --- | --- |
+| `toggle()` | expand or collapse the panel |
+| `show()`, `hide()` | expand or collapse explicitly |
+| `expanded(boolean)`, `setExpanded(boolean)` | set the expanded state |
+| `title(text)`, `setTitle(text)` | relabel the launcher button |
+| `draggable(boolean)` | enable or disable dragging (on by default) |
+| `position(x, y)` | move the menu; margins in dp from the top-left |
+| `clear()` | remove all controls from the panel |
+| `remove()` | detach the whole menu |
+
+`ui.addMenu(...)` is an alias for `ui.addOverlayMenu(...)`.
+
 ## Elements
 
 Overlay and layout handles create child elements:

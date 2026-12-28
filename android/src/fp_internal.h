@@ -88,5 +88,7 @@ int fp_open_assets_module(lua_State *state);
 int fp_open_events_module(lua_State *state);
 int fp_open_intent_module(lua_State *state);
 int fp_open_app_module(lua_State *state);
+int fp_open_math_module(lua_State *state);
+int fp_open_unity3d_module(lua_State *state);
 
 #endif

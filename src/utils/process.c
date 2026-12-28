@@ -106,7 +106,7 @@ static int android_sdk_root(char *output, size_t output_size) {
 static int latest_build_tools(char *output, size_t output_size) {
     char sdk[1024];
     char parent[1024];
-    char best[128] = "";
+    char best[512] = "";
 
     if (!android_sdk_root(sdk, sizeof(sdk)) ||
         !fpatch_path_join(parent, sizeof(parent), sdk, "build-tools")) {

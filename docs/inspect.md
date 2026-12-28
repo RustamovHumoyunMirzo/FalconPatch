@@ -19,6 +19,8 @@ Expected sections:
 - `Security`: debuggable/test-only flags, certificate SHA-256, APK signature schemes.
 - `Code`: DEX count, application class, native ABIs, native library count.
 - `Java/Kotlin -> NDK`: `System.load`, `System.loadLibrary`, and declared `native` methods.
+- `Engine`: whether the APK is a Unity game, its scripting backend (IL2CPP or
+  Mono), and the detected Unity version.
 - `FalconPatch`: whether a bootstrap exists and whether patching/resigning is needed.
 - `Strategies`: high-level availability for loader and patch strategies.
 

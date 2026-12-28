@@ -181,7 +181,8 @@ static void get_abi_from_lib_path(const char *entry_name, char *abi, size_t abi_
 }
 
 static void normalize_application_class(ManifestInfo *manifest) {
-    char normalized[256];
+    char normalized[sizeof(manifest->package_name) +
+                    sizeof(manifest->application_class) + 1];
 
     if (!manifest->package_name[0] || !manifest->application_class[0]) {
         return;
@@ -767,7 +768,9 @@ static void scan_code_for_load_calls(ApkInfo *info, const char *dex_name,
                     (op >= 0x74u && op <= 0x78u)) &&
                    pc + 2u < insns_size) {
             uint16_t method_idx = read_u16(data + insns_off + (pc + 1u) * 2u);
-            uint8_t arg_count = (uint8_t)((insn >> 8) & 0x0fu);
+            /* 35c encodes the argument count in the high nibble (A); the
+             * 3rc/range forms below use the whole AA byte. */
+            uint8_t arg_count = (uint8_t)((insn >> 12) & 0x0fu);
             char class_name[256];
             char method_name[128];
             char params[512];
@@ -1353,6 +1356,110 @@ static void detect_signing_block(ApkInfo *info) {
     fclose(file);
 }
 
+/*
+ * Scans a buffer for a Unity version token such as "2021.3.16f1". Both the
+ * globalgamemanagers serialized header and the UnityFS data.unity3d header
+ * store this string in cleartext near the start.
+ */
+static int scan_unity_version(const unsigned char *buf, size_t size,
+                              char *out, size_t out_size) {
+    size_t i;
+
+    if (size > 8192) {
+        size = 8192;
+    }
+    for (i = 0; i + 5 < size; i++) {
+        size_t j = i;
+        unsigned char rel;
+        size_t len;
+
+        if (buf[j] < '0' || buf[j] > '9') {
+            continue;
+        }
+        while (j < size && buf[j] >= '0' && buf[j] <= '9') {
+            j++;
+        }
+        if (j >= size || buf[j] != '.') {
+            continue;
+        }
+        j++;
+        if (j >= size || buf[j] < '0' || buf[j] > '9') {
+            continue;
+        }
+        while (j < size && buf[j] >= '0' && buf[j] <= '9') {
+            j++;
+        }
+        if (j >= size || buf[j] != '.') {
+            continue;
+        }
+        j++;
+        if (j >= size || buf[j] < '0' || buf[j] > '9') {
+            continue;
+        }
+        while (j < size && buf[j] >= '0' && buf[j] <= '9') {
+            j++;
+        }
+        if (j >= size) {
+            continue;
+        }
+        rel = buf[j];
+        if (rel != 'f' && rel != 'p' && rel != 'a' && rel != 'b') {
+            continue;
+        }
+        j++;
+        if (j >= size || buf[j] < '0' || buf[j] > '9') {
+            continue;
+        }
+        while (j < size && buf[j] >= '0' && buf[j] <= '9') {
+            j++;
+        }
+        len = j - i;
+        if (len >= 5 && len < out_size) {
+            memcpy(out, buf + i, len);
+            out[len] = '\0';
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void detect_unity_entry(ApkInfo *info, zip_t *apk, const char *name) {
+    if (starts_with(name, "lib/")) {
+        const char *base = strrchr(name, '/');
+        base = base ? base + 1 : name;
+        if (strcmp(base, "libunity.so") == 0) {
+            info->unity.is_unity = 1;
+        } else if (strcmp(base, "libil2cpp.so") == 0) {
+            info->unity.is_unity = 1;
+            info->unity.backend = UNITY_BACKEND_IL2CPP;
+        } else if (starts_with(base, "libmono")) {
+            info->unity.is_unity = 1;
+            if (info->unity.backend == UNITY_BACKEND_UNKNOWN) {
+                info->unity.backend = UNITY_BACKEND_MONO;
+            }
+        }
+    } else if (starts_with(name, "assets/bin/Data/")) {
+        info->unity.is_unity = 1;
+        if (starts_with(name, "assets/bin/Data/Managed/") &&
+            info->unity.backend == UNITY_BACKEND_UNKNOWN) {
+            info->unity.backend = UNITY_BACKEND_MONO;
+        }
+        if (contains_text(name, "il2cpp") || ends_with(name, "global-metadata.dat")) {
+            info->unity.backend = UNITY_BACKEND_IL2CPP;
+        }
+        if (info->unity.version[0] == '\0' &&
+            (ends_with(name, "/globalgamemanagers") || ends_with(name, "/data.unity3d"))) {
+            unsigned char *data;
+            size_t data_size;
+            if (read_zip_entry(apk, name, &data, &data_size)) {
+                scan_unity_version(data, data_size, info->unity.version,
+                                   sizeof(info->unity.version));
+                free(data);
+            }
+        }
+    }
+}
+
 int fpatch_inspect_apk(const char *apk_path, ApkInfo *info) {
     int error = 0;
     zip_t *apk = zip_open(apk_path, ZIP_RDONLY, &error);
@@ -1407,6 +1514,8 @@ int fpatch_inspect_apk(const char *apk_path, ApkInfo *info) {
         if (contains_text(name, "falconpatch") || contains_text(name, "fpatch")) {
             info->has_falcon_bootstrap = 1;
         }
+
+        detect_unity_entry(info, apk, name);
     }
 
     zip_close(apk);
@@ -1547,6 +1656,21 @@ void fpatch_print_inspect_report(const ApkInfo *info) {
     printf("\n");
     printf("  Native libraries: %d\n", info->native_lib_count);
     print_native_bridge_summary(info);
+    printf("\n");
+
+    puts("Engine");
+    printf("  Unity: %s\n", info->unity.is_unity ? "yes" : "no");
+    if (info->unity.is_unity) {
+        const char *backend = "unknown";
+        if (info->unity.backend == UNITY_BACKEND_IL2CPP) {
+            backend = "IL2CPP";
+        } else if (info->unity.backend == UNITY_BACKEND_MONO) {
+            backend = "Mono";
+        }
+        printf("  Scripting backend: %s\n", backend);
+        printf("  Unity version: %s\n",
+               info->unity.version[0] ? info->unity.version : "unknown");
+    }
     printf("\n");
 
     puts("FalconPatch");

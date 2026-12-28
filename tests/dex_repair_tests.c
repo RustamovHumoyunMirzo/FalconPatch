@@ -107,15 +107,15 @@ static void make_dex(unsigned char *dex, size_t *size,
     write_u16(dex + code_off + 18, 2);
     if (use_move) {
         write_u16(dex + code_off + 20, 0x1007);
-        write_u16(dex + code_off + 22, 0x0171);
+        write_u16(dex + code_off + 22, 0x1071);
         write_u16(dex + code_off + 24, 0);
         write_u16(dex + code_off + 26, 0);
     } else if (runtime_owner) {
-        write_u16(dex + code_off + 20, 0x026e);
+        write_u16(dex + code_off + 20, 0x206e);
         write_u16(dex + code_off + 22, 0);
         write_u16(dex + code_off + 24, 0x0010);
     } else {
-        write_u16(dex + code_off + 20, 0x0171);
+        write_u16(dex + code_off + 20, 0x1071);
         write_u16(dex + code_off + 22, 0);
         write_u16(dex + code_off + 24, 0);
     }
@@ -232,6 +232,90 @@ static void make_native_dex(unsigned char *dex, size_t *size,
     *size = 384;
 }
 
+/*
+ * Builds System.loadLibrary("demo") with a filled-new-array (opcode 0x24, three
+ * code units) between the const-string and the invoke. If the instruction-width
+ * table mis-sizes 0x24 as one unit, the walker desyncs and never reaches the
+ * invoke, so the load call is not repaired.
+ */
+static void make_gap_dex(unsigned char *dex, size_t *size) {
+    const uint32_t string_ids_off = 112;
+    const uint32_t type_ids_off = 128;
+    const uint32_t proto_ids_off = 136;
+    const uint32_t method_ids_off = 148;
+    const uint32_t class_defs_off = 156;
+    const uint32_t class_data_off = 188;
+    const uint32_t code_off = 200;
+    const uint32_t string_data_off = 240;
+    size_t offset = string_data_off;
+    uint32_t system_string_off;
+    uint32_t method_name_off;
+    uint32_t literal_off;
+    uint32_t test_string_off;
+
+    memset(dex, 0, 512);
+    memcpy(dex, "dex\n035", 7);
+    write_u32(dex + 36, 112);
+    write_u32(dex + 40, 0x12345678u);
+    write_u32(dex + 56, 4);
+    write_u32(dex + 60, string_ids_off);
+    write_u32(dex + 64, 2);
+    write_u32(dex + 68, type_ids_off);
+    write_u32(dex + 72, 1);
+    write_u32(dex + 76, proto_ids_off);
+    write_u32(dex + 88, 1);
+    write_u32(dex + 92, method_ids_off);
+    write_u32(dex + 96, 1);
+    write_u32(dex + 100, class_defs_off);
+
+    system_string_off = (uint32_t)offset;
+    offset = put_string(dex, offset, "Ljava/lang/System;");
+    method_name_off = (uint32_t)offset;
+    offset = put_string(dex, offset, "loadLibrary");
+    literal_off = (uint32_t)offset;
+    offset = put_string(dex, offset, "demo");
+    test_string_off = (uint32_t)offset;
+    offset = put_string(dex, offset, "LTest;");
+
+    write_u32(dex + string_ids_off, system_string_off);
+    write_u32(dex + string_ids_off + 4, method_name_off);
+    write_u32(dex + string_ids_off + 8, literal_off);
+    write_u32(dex + string_ids_off + 12, test_string_off);
+    write_u32(dex + type_ids_off, 0);
+    write_u32(dex + type_ids_off + 4, 3);
+    write_u16(dex + method_ids_off, 0);
+    write_u16(dex + method_ids_off + 2, 0);
+    write_u32(dex + method_ids_off + 4, 1);
+    write_u32(dex + class_defs_off + 24, class_data_off);
+
+    dex[class_data_off] = 0;
+    dex[class_data_off + 1] = 0;
+    dex[class_data_off + 2] = 1;
+    dex[class_data_off + 3] = 0;
+    dex[class_data_off + 4] = 0;
+    dex[class_data_off + 5] = 0;
+    dex[class_data_off + 6] = 0xc8;
+    dex[class_data_off + 7] = 0x01;
+
+    write_u16(dex + code_off, 1);
+    write_u16(dex + code_off + 4, 1);
+    write_u32(dex + code_off + 12, 8);
+    /* const-string v0, "demo" */
+    write_u16(dex + code_off + 16, 0x001a);
+    write_u16(dex + code_off + 18, 2);
+    /* filled-new-array {}, [I (A=0, three code units) */
+    write_u16(dex + code_off + 20, 0x0024);
+    write_u16(dex + code_off + 22, 1);
+    write_u16(dex + code_off + 24, 0);
+    /* invoke-static {v0}, System.loadLibrary */
+    write_u16(dex + code_off + 26, 0x1071);
+    write_u16(dex + code_off + 28, 0);
+    write_u16(dex + code_off + 30, 0);
+
+    write_u32(dex + 32, (uint32_t)offset);
+    *size = offset;
+}
+
 int main(void) {
     unsigned char dex[512];
     size_t size;
@@ -268,6 +352,20 @@ int main(void) {
     if (dex[220] != 0 || dex[221] != 0 || dex[222] != 0 ||
         dex[223] != 0 || dex[224] != 0 || dex[225] != 0) {
         fprintf(stderr, "Runtime invoke instruction was not replaced by nops.\n");
+        return 1;
+    }
+    make_gap_dex(dex, &size);
+    if (fpatch_repair_dex_load_calls(dex, size, "demo", "libdemo.so") != 1) {
+        fprintf(stderr, "Expected the load call past a filled-new-array to be repaired.\n");
+        return 1;
+    }
+    if (dex[226] != 0 || dex[227] != 0 || dex[228] != 0 ||
+        dex[229] != 0 || dex[230] != 0 || dex[231] != 0) {
+        fprintf(stderr, "Invoke after filled-new-array was not replaced by nops.\n");
+        return 1;
+    }
+    if (dex[220] != 0x24 || dex[221] != 0x00) {
+        fprintf(stderr, "filled-new-array filler must be left untouched.\n");
         return 1;
     }
     {

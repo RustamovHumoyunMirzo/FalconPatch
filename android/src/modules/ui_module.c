@@ -1038,6 +1038,227 @@ static int lua_screen_info(lua_State *state) {
     return 1;
 }
 
+/* ---- Overlay menu ("mod menu") -------------------------------------- */
+
+static int menu_bool_only(lua_State *state, int id, const char *name) {
+    JNIEnv *env = fp_get_env();
+    jclass bridge;
+    jmethodID method;
+    jboolean ok = JNI_FALSE;
+
+    if (!env) {
+        lua_pushboolean(state, 0);
+        return 1;
+    }
+    bridge = bridge_class(env);
+    method = bridge ? (*env)->GetStaticMethodID(env, bridge, name, "(I)Z") : NULL;
+    if (method) {
+        ok = (*env)->CallStaticBooleanMethod(env, bridge, method, id);
+    }
+    if ((*env)->ExceptionCheck(env)) {
+        clear_exception(env);
+        ok = JNI_FALSE;
+    }
+    if (bridge) {
+        (*env)->DeleteLocalRef(env, bridge);
+    }
+    lua_pushboolean(state, ok == JNI_TRUE);
+    return 1;
+}
+
+static int menu_bool_flag(lua_State *state, int id, const char *name, int value) {
+    JNIEnv *env = fp_get_env();
+    jclass bridge;
+    jmethodID method;
+    jboolean ok = JNI_FALSE;
+
+    if (!env) {
+        lua_pushboolean(state, 0);
+        return 1;
+    }
+    bridge = bridge_class(env);
+    method = bridge ? (*env)->GetStaticMethodID(env, bridge, name, "(IZ)Z") : NULL;
+    if (method) {
+        ok = (*env)->CallStaticBooleanMethod(env, bridge, method, id,
+                                             value ? JNI_TRUE : JNI_FALSE);
+    }
+    if ((*env)->ExceptionCheck(env)) {
+        clear_exception(env);
+        ok = JNI_FALSE;
+    }
+    if (bridge) {
+        (*env)->DeleteLocalRef(env, bridge);
+    }
+    lua_pushboolean(state, ok == JNI_TRUE);
+    return 1;
+}
+
+static int menu_bool_string(lua_State *state, int id, const char *name,
+                            const char *value) {
+    JNIEnv *env = fp_get_env();
+    jclass bridge;
+    jmethodID method;
+    jstring java_value;
+    jboolean ok = JNI_FALSE;
+
+    if (!env) {
+        lua_pushboolean(state, 0);
+        return 1;
+    }
+    bridge = bridge_class(env);
+    method = bridge
+        ? (*env)->GetStaticMethodID(env, bridge, name, "(ILjava/lang/String;)Z")
+        : NULL;
+    java_value = method ? make_string(env, value) : NULL;
+    if (method && java_value) {
+        ok = (*env)->CallStaticBooleanMethod(env, bridge, method, id, java_value);
+    }
+    if ((*env)->ExceptionCheck(env)) {
+        clear_exception(env);
+        ok = JNI_FALSE;
+    }
+    if (java_value) {
+        (*env)->DeleteLocalRef(env, java_value);
+    }
+    if (bridge) {
+        (*env)->DeleteLocalRef(env, bridge);
+    }
+    lua_pushboolean(state, ok == JNI_TRUE);
+    return 1;
+}
+
+static int menu_bool_xy(lua_State *state, int id, const char *name, int x, int y) {
+    JNIEnv *env = fp_get_env();
+    jclass bridge;
+    jmethodID method;
+    jboolean ok = JNI_FALSE;
+
+    if (!env) {
+        lua_pushboolean(state, 0);
+        return 1;
+    }
+    bridge = bridge_class(env);
+    method = bridge ? (*env)->GetStaticMethodID(env, bridge, name, "(III)Z") : NULL;
+    if (method) {
+        ok = (*env)->CallStaticBooleanMethod(env, bridge, method, id, x, y);
+    }
+    if ((*env)->ExceptionCheck(env)) {
+        clear_exception(env);
+        ok = JNI_FALSE;
+    }
+    if (bridge) {
+        (*env)->DeleteLocalRef(env, bridge);
+    }
+    lua_pushboolean(state, ok == JNI_TRUE);
+    return 1;
+}
+
+static int lua_menu_toggle(lua_State *state) {
+    return menu_bool_only(state, table_id(state, 1, "menu"), "toggleMenu");
+}
+
+static int lua_menu_expanded(lua_State *state) {
+    int id = table_id(state, 1, "menu");
+    int value = lua_gettop(state) >= 2 ? lua_toboolean(state, 2) : 1;
+    return menu_bool_flag(state, id, "setMenuExpanded", value);
+}
+
+static int lua_menu_show(lua_State *state) {
+    return menu_bool_flag(state, table_id(state, 1, "menu"), "setMenuExpanded", 1);
+}
+
+static int lua_menu_hide(lua_State *state) {
+    return menu_bool_flag(state, table_id(state, 1, "menu"), "setMenuExpanded", 0);
+}
+
+static int lua_menu_title(lua_State *state) {
+    int id = table_id(state, 1, "menu");
+    return menu_bool_string(state, id, "setMenuTitle", luaL_checkstring(state, 2));
+}
+
+static int lua_menu_draggable(lua_State *state) {
+    int id = table_id(state, 1, "menu");
+    int value = lua_gettop(state) >= 2 ? lua_toboolean(state, 2) : 1;
+    return menu_bool_flag(state, id, "setMenuDraggable", value);
+}
+
+static int lua_menu_position(lua_State *state) {
+    int id = table_id(state, 1, "menu");
+    return menu_bool_xy(state, id, "setMenuPosition",
+                        (int)luaL_checkinteger(state, 2),
+                        (int)luaL_checkinteger(state, 3));
+}
+
+static void push_overlay_menu(lua_State *state, int id) {
+    lua_newtable(state);
+    lua_pushinteger(state, id);
+    lua_setfield(state, -2, "id");
+    /* Menu items are added into the collapsible panel. */
+    set_method(state, "addText", lua_overlay_add_text);
+    set_method(state, "addButton", lua_overlay_add_button);
+    set_method(state, "addCheckbox", lua_overlay_add_checkbox);
+    set_method(state, "addSwitch", lua_overlay_add_switch);
+    set_method(state, "addToggle", lua_overlay_add_switch);
+    set_method(state, "addList", lua_overlay_add_list);
+    set_method(state, "addGrid", lua_overlay_add_grid);
+    set_method(state, "addHLayout", lua_overlay_add_hlayout);
+    set_method(state, "addVLayout", lua_overlay_add_vlayout);
+    set_method(state, "addImage", lua_overlay_add_image);
+    set_method(state, "addWebView", lua_overlay_add_webview);
+    set_method(state, "addOpenGLSurface", lua_overlay_add_glsurface);
+    /* Menu controls. */
+    set_method(state, "toggle", lua_menu_toggle);
+    set_method(state, "show", lua_menu_show);
+    set_method(state, "hide", lua_menu_hide);
+    set_method(state, "expanded", lua_menu_expanded);
+    set_method(state, "setExpanded", lua_menu_expanded);
+    set_method(state, "title", lua_menu_title);
+    set_method(state, "setTitle", lua_menu_title);
+    set_method(state, "draggable", lua_menu_draggable);
+    set_method(state, "position", lua_menu_position);
+    set_method(state, "clear", lua_overlay_clear);
+    set_method(state, "remove", lua_overlay_remove);
+}
+
+static int lua_add_overlay_menu(lua_State *state) {
+    const char *title = luaL_optstring(state, 1, "FalconPatch");
+    JNIEnv *env = fp_get_env();
+    jclass bridge;
+    jmethodID method;
+    jstring java_title;
+    jint id = 0;
+
+    if (!env) {
+        lua_pushnil(state);
+        return 1;
+    }
+    bridge = bridge_class(env);
+    method = bridge
+        ? (*env)->GetStaticMethodID(env, bridge, "createOverlayMenu",
+                                   "(Ljava/lang/String;)I")
+        : NULL;
+    java_title = method ? make_string(env, title) : NULL;
+    if (method && java_title) {
+        id = (*env)->CallStaticIntMethod(env, bridge, method, java_title);
+    }
+    if ((*env)->ExceptionCheck(env)) {
+        clear_exception(env);
+        id = 0;
+    }
+    if (java_title) {
+        (*env)->DeleteLocalRef(env, java_title);
+    }
+    if (bridge) {
+        (*env)->DeleteLocalRef(env, bridge);
+    }
+    if (id <= 0) {
+        lua_pushnil(state);
+    } else {
+        push_overlay_menu(state, (int)id);
+    }
+    return 1;
+}
+
 int fp_open_ui_module(lua_State *state) {
     static const luaL_Reg functions[] = {
         {"toast", lua_toast},
@@ -1048,6 +1269,8 @@ int fp_open_ui_module(lua_State *state) {
         {"inflateXml", lua_inflate_xml},
         {"inspect", lua_inspect},
         {"addOverlay", lua_add_overlay},
+        {"addOverlayMenu", lua_add_overlay_menu},
+        {"addMenu", lua_add_overlay_menu},
         {"setOverlay", lua_set_overlay},
         {"screenWidth", lua_screen_width},
         {"getScreenWidth", lua_screen_width},

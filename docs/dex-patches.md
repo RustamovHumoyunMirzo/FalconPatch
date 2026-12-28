@@ -56,6 +56,24 @@ UTF-16 code-unit lengths. FalconPatch intentionally does not shift string data
 or rewrite all dependent offsets. This makes replacement predictable and keeps
 the original DEX layout intact.
 
+`string_ids` must stay sorted by UTF-16 code unit, or ART rejects the whole DEX.
+A replacement keeps every unchanged entry in place, so FalconPatch verifies that
+each replaced string still sorts strictly between its neighbors and refuses the
+patch otherwise, naming the two strings that would be out of order. A value that
+reorders the table (for example replacing `https://...` with a `http://...`
+value that now sorts before an earlier neighbor) must be adjusted until it is
+order-compatible.
+
+## Shared Code Items
+
+D8/R8 can give several methods one shared `code_item` when their bodies are
+identical. A constant-return patch rewrites the `code_item` in place, which would
+silently change every method that points at it. FalconPatch counts references to
+the selected method's `code_item` across the DEX and refuses the patch when more
+than one method shares it, rather than changing an unrelated method. Narrow the
+method body (so the compiler stops deduplicating it) or patch at a different
+layer if you hit this.
+
 ## Validation
 
 FalconPatch validates table ranges, ULEB128 values, class data, method IDs,

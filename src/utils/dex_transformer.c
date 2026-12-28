@@ -172,22 +172,26 @@ static int normalize_target(const char *target, char *descriptor, size_t size) {
     size_t input_size = strlen(target);
     size_t i;
     size_t used = 0;
-
-    size_t prefix = target[0] == 'L' ? 0u : 1u;
-    size_t suffix = input_size && target[input_size - 1] == ';' ? 0u : 1u;
+    /* Only treat the input as an already-formed type descriptor when it both
+     * starts with 'L' and ends with ';'. Otherwise it is a class name (dotted
+     * or slashed), so wrap it, e.g. "LoginActivity" -> "LLoginActivity;". */
+    int is_descriptor = input_size >= 2 && target[0] == 'L' &&
+                        target[input_size - 1] == ';';
+    size_t prefix = is_descriptor ? 0u : 1u;
+    size_t suffix = is_descriptor ? 0u : 1u;
 
     if (!input_size || input_size > SIZE_MAX - prefix - suffix - 1u ||
         input_size + prefix + suffix + 1u > size) {
         return 0;
     }
-    if (target[0] != 'L') {
+    if (!is_descriptor) {
         descriptor[used++] = 'L';
     }
     for (i = 0; i < input_size; i++) {
         char value = target[i] == '.' ? '/' : target[i];
         descriptor[used++] = value;
     }
-    if (descriptor[used - 1] != ';') {
+    if (!is_descriptor) {
         descriptor[used++] = ';';
     }
     descriptor[used] = '\0';
@@ -296,6 +300,70 @@ static int patch_code_item(DexView *dex, uint32_t code_off,
     return 1;
 }
 
+/*
+ * Counts how many encoded_methods across the whole DEX reference a given
+ * code_item offset. D8/R8 deduplicate identical method bodies, so several
+ * methods can share one code_item; patching it would silently change them all.
+ */
+static uint32_t count_code_off_refs(const DexView *dex, uint32_t code_off) {
+    uint32_t refs = 0;
+    uint32_t c;
+
+    if (code_off == 0) {
+        return 0;
+    }
+    for (c = 0; c < dex->class_defs_size; c++) {
+        uint32_t class_data_off =
+            read_u32(dex->data + dex->class_defs_off + c * 32u + 24u);
+        size_t offset = class_data_off;
+        uint32_t static_fields;
+        uint32_t instance_fields;
+        uint32_t direct_methods;
+        uint32_t virtual_methods;
+        uint32_t ignored;
+        uint32_t item;
+        uint32_t total;
+
+        if (class_data_off == 0 || class_data_off >= dex->size ||
+            !read_uleb128(dex->data, dex->size, &offset, &static_fields) ||
+            !read_uleb128(dex->data, dex->size, &offset, &instance_fields) ||
+            !read_uleb128(dex->data, dex->size, &offset, &direct_methods) ||
+            !read_uleb128(dex->data, dex->size, &offset, &virtual_methods)) {
+            continue;
+        }
+        if (static_fields > UINT32_MAX - instance_fields ||
+            direct_methods > UINT32_MAX - virtual_methods) {
+            continue;
+        }
+        for (item = 0; item < static_fields + instance_fields; item++) {
+            if (!read_uleb128(dex->data, dex->size, &offset, &ignored) ||
+                !read_uleb128(dex->data, dex->size, &offset, &ignored)) {
+                break;
+            }
+        }
+        if (item != static_fields + instance_fields) {
+            continue;
+        }
+        total = direct_methods + virtual_methods;
+        for (item = 0; item < total; item++) {
+            uint32_t method_diff;
+            uint32_t access_flags;
+            uint32_t method_code_off;
+            if (!read_uleb128(dex->data, dex->size, &offset, &method_diff) ||
+                !read_uleb128(dex->data, dex->size, &offset, &access_flags) ||
+                !read_uleb128(dex->data, dex->size, &offset, &method_code_off)) {
+                break;
+            }
+            (void)method_diff;
+            (void)access_flags;
+            if (method_code_off == code_off) {
+                refs++;
+            }
+        }
+    }
+    return refs;
+}
+
 static int patch_method_list(DexView *dex, size_t *offset, uint32_t count,
                              uint32_t class_index, const char *method_name,
                              const char *signature, FpatchDexPatchAction action,
@@ -346,6 +414,14 @@ static int patch_method_list(DexView *dex, size_t *offset, uint32_t count,
             const char *return_type = strchr(actual_signature, ')');
             if (!return_type || code_off == 0) {
                 snprintf(error, error_size, "Target method has no patchable implementation.");
+                return 0;
+            }
+            if (count_code_off_refs(dex, code_off) > 1) {
+                snprintf(error, error_size,
+                         "Method %s shares its code_item with other methods "
+                         "(compiler deduplication); refusing to patch it to avoid "
+                         "silently changing them.",
+                         method_name);
                 return 0;
             }
             if (!patch_code_item(dex, code_off, action, return_type + 1,
@@ -519,6 +595,138 @@ static int utf8_to_mutf8(const char *input, unsigned char **output,
     return 1;
 }
 
+/* Decodes one MUTF-8 unit into a UTF-16 code unit; returns bytes consumed or 0. */
+static size_t next_mutf8_unit(const unsigned char *p, size_t remaining,
+                              uint32_t *unit) {
+    unsigned char lead;
+    if (remaining == 0) {
+        return 0;
+    }
+    lead = p[0];
+    if (lead < 0x80u) {
+        *unit = lead;
+        return 1;
+    }
+    if ((lead & 0xe0u) == 0xc0u) {
+        if (remaining < 2 || (p[1] & 0xc0u) != 0x80u) {
+            return 0;
+        }
+        *unit = ((uint32_t)(lead & 0x1fu) << 6) | (uint32_t)(p[1] & 0x3fu);
+        return 2;
+    }
+    if ((lead & 0xf0u) == 0xe0u) {
+        if (remaining < 3 || (p[1] & 0xc0u) != 0x80u || (p[2] & 0xc0u) != 0x80u) {
+            return 0;
+        }
+        *unit = ((uint32_t)(lead & 0x0fu) << 12) |
+                ((uint32_t)(p[1] & 0x3fu) << 6) | (uint32_t)(p[2] & 0x3fu);
+        return 3;
+    }
+    return 0;
+}
+
+/*
+ * Compares two MUTF-8 strings by UTF-16 code unit, the order ART requires for
+ * string_ids. Falls back to a byte comparison if a unit cannot be decoded.
+ */
+static int compare_mutf8_utf16(const unsigned char *a, size_t a_len,
+                               const unsigned char *b, size_t b_len) {
+    size_t ai = 0;
+    size_t bi = 0;
+    while (ai < a_len && bi < b_len) {
+        uint32_t ua = 0;
+        uint32_t ub = 0;
+        size_t na = next_mutf8_unit(a + ai, a_len - ai, &ua);
+        size_t nb = next_mutf8_unit(b + bi, b_len - bi, &ub);
+        if (na == 0 || nb == 0) {
+            size_t ra = a_len - ai;
+            size_t rb = b_len - bi;
+            size_t min = ra < rb ? ra : rb;
+            int cmp = min ? memcmp(a + ai, b + bi, min) : 0;
+            if (cmp != 0) {
+                return cmp;
+            }
+            return ra < rb ? -1 : (ra > rb ? 1 : 0);
+        }
+        if (ua != ub) {
+            return ua < ub ? -1 : 1;
+        }
+        ai += na;
+        bi += nb;
+    }
+    if (ai < a_len) {
+        return 1;
+    }
+    if (bi < b_len) {
+        return -1;
+    }
+    return 0;
+}
+
+/* Copies up to out_size-1 bytes of a string's text for diagnostics. */
+static void describe_string(const DexView *dex, uint32_t index,
+                            char *out, size_t out_size) {
+    const unsigned char *text;
+    size_t text_size;
+    size_t copy;
+    uint32_t ignored;
+
+    if (out_size == 0) {
+        return;
+    }
+    if (!dex_string(dex, index, &text, &text_size, &ignored)) {
+        snprintf(out, out_size, "<string #%u>", index);
+        return;
+    }
+    copy = text_size < out_size - 1u ? text_size : out_size - 1u;
+    memcpy(out, text, copy);
+    out[copy] = '\0';
+}
+
+/*
+ * Verifies that a just-replaced string at `index` still sorts strictly between
+ * its string_ids neighbors. For an input DEX that was already sorted (every
+ * real one), this is sufficient to keep the whole table ordered, which ART
+ * requires. Returns 1 when the order is still valid.
+ */
+static int replacement_preserves_order(const DexView *dex, uint32_t index,
+                                        char *error, size_t error_size) {
+    const unsigned char *prev;
+    const unsigned char *curr;
+    const unsigned char *next;
+    size_t prev_size;
+    size_t curr_size;
+    size_t next_size;
+    uint32_t ignored;
+    char left[80];
+    char right[80];
+
+    if (!dex_string(dex, index, &curr, &curr_size, &ignored)) {
+        return 1;
+    }
+    if (index > 0 &&
+        dex_string(dex, index - 1u, &prev, &prev_size, &ignored) &&
+        compare_mutf8_utf16(prev, prev_size, curr, curr_size) >= 0) {
+        describe_string(dex, index - 1u, left, sizeof(left));
+        describe_string(dex, index, right, sizeof(right));
+        snprintf(error, error_size,
+                 "replace_string would break DEX string ordering: "
+                 "\"%s\" must sort before \"%s\".", left, right);
+        return 0;
+    }
+    if (index + 1u < dex->string_ids_size &&
+        dex_string(dex, index + 1u, &next, &next_size, &ignored) &&
+        compare_mutf8_utf16(curr, curr_size, next, next_size) >= 0) {
+        describe_string(dex, index, left, sizeof(left));
+        describe_string(dex, index + 1u, right, sizeof(right));
+        snprintf(error, error_size,
+                 "replace_string would break DEX string ordering: "
+                 "\"%s\" must sort before \"%s\".", left, right);
+        return 0;
+    }
+    return 1;
+}
+
 static int replace_string(DexView *dex, const FpatchDexPatch *patch,
                           size_t *replaced, char *error, size_t error_size) {
     unsigned char *from = NULL;
@@ -551,6 +759,9 @@ static int replace_string(DexView *dex, const FpatchDexPatch *patch,
         if (text_size == from_size && text_utf16 == from_utf16 &&
             memcmp(text, from, from_size) == 0) {
             memcpy((unsigned char *)text, to, to_size);
+            if (!replacement_preserves_order(dex, i, error, error_size)) {
+                goto done;
+            }
             (*replaced)++;
         }
     }

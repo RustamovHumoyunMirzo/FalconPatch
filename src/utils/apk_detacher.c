@@ -131,13 +131,20 @@ static int read_entry(zip_t *archive, const char *name,
     return 1;
 }
 
+/*
+ * Takes ownership of `data`: libzip reads the buffer lazily at zip_close, so the
+ * caller must not free it (nor use it) after this returns. On every path the
+ * buffer is either handed to the archive (freed at zip_close/zip_discard) or
+ * freed here, so the caller simply drops its reference.
+ */
 static int add_buffer_entry(zip_t *archive, const char *name,
-                            const unsigned char *data, size_t size,
+                            unsigned char *data, size_t size,
                             zip_int32_t compression,
                             char *error, size_t error_size) {
-    zip_source_t *source = zip_source_buffer(archive, data, size, 0);
+    zip_source_t *source = zip_source_buffer(archive, data, size, 1);
     zip_int64_t index;
     if (!source) {
+        free(data);
         snprintf(error, error_size, "Cannot allocate ZIP source for: %s", name);
         return 0;
     }
@@ -994,13 +1001,18 @@ static size_t dex_instruction_width(const uint16_t *insns, size_t at, size_t cou
     }
     if (op == 0x14u || op == 0x17u || op == 0x1bu ||
         op == 0x03u || op == 0x06u || op == 0x09u ||
+        op == 0x24u || op == 0x25u ||
         op == 0x26u || op == 0x2au || op == 0x2bu ||
         op == 0x2cu || (op >= 0x6eu && op <= 0x72u) ||
-        (op >= 0x74u && op <= 0x78u)) {
+        (op >= 0x74u && op <= 0x78u) ||
+        op == 0xfcu || op == 0xfdu) {
         return 3;
     }
     if (op == 0x18u) {
         return 5;
+    }
+    if (op == 0xfau || op == 0xfbu) {
+        return 4;
     }
     if (op == 0x02u || op == 0x05u || op == 0x08u ||
         op == 0x13u || op == 0x15u || op == 0x16u ||
@@ -1010,7 +1022,8 @@ static size_t dex_instruction_width(const uint16_t *insns, size_t at, size_t cou
         (op >= 0x2du && op <= 0x3du) ||
         (op >= 0x44u && op <= 0x6du) ||
         (op >= 0x90u && op <= 0xafu) ||
-        (op >= 0xd0u && op <= 0xe2u)) {
+        (op >= 0xd0u && op <= 0xe2u) ||
+        op == 0xfeu || op == 0xffu) {
         return 2;
     }
     return 1;
@@ -1022,7 +1035,7 @@ static int instruction_dest_register(const uint16_t *insns, size_t at,
     unsigned int high = (insns[at] >> 8) & 0xffu;
 
     (void)width;
-    if ((op >= 0x01u && op <= 0x09u) || op == 0x0bu ||
+    if ((op >= 0x01u && op <= 0x0du) ||
         (op >= 0x12u && op <= 0x1cu) || op == 0x1fu ||
         op == 0x21u || op == 0x22u ||
         (op >= 0x60u && op <= 0x6du) ||
@@ -1226,7 +1239,11 @@ static size_t repair_dex_code_item(unsigned char *data, size_t size,
                 int is_load_library = 0;
                 int string_arg_position = 0;
                 uint16_t arg_register = 0;
-                unsigned int arg_count = (insns[at] >> 8) & 0xffu;
+                /* 35c encodes the argument count in the high nibble (A); the
+                 * 3rc/range forms use the whole AA byte. */
+                unsigned int arg_count = (op >= 0x74u && op <= 0x78u)
+                    ? ((insns[at] >> 8) & 0xffu)
+                    : ((insns[at] >> 12) & 0x0fu);
                 if (arg_count > 0 &&
                     method_is_system_load(data, size, string_ids_off, string_ids_size,
                                           type_ids_off, type_ids_size,
@@ -1354,6 +1371,11 @@ static void mark_repairable_native_methods(const unsigned char *data, size_t siz
                 break;
             }
             (void)code_off;
+            /* method_idx_diff restarts from an absolute index for the first
+             * virtual method, so reset the accumulator at the boundary. */
+            if (item == direct_methods) {
+                method_index = 0;
+            }
             method_index += method_idx_diff;
             if (method_index < method_ids_size &&
                 (access_flags & FP_DEX_ACC_NATIVE) &&
@@ -1458,6 +1480,9 @@ static FpatchDexRepairStats repair_dex(unsigned char *data, size_t size,
                 break;
             }
             (void)access_flags;
+            if (method_group == direct_methods) {
+                method_index = 0;
+            }
             method_index += method_idx_diff;
             if (code_off != 0) {
                 repaired += repair_dex_code_item(data, size, code_off,
@@ -1764,10 +1789,10 @@ int fpatch_detach_apk(const FpatchDetachRequest *request,
             result->skipped_native_calls += repair_stats.skipped_native_calls;
             if (!add_buffer_entry(target, name, dex, dex_size,
                                   ZIP_CM_DEFLATE, error, error_size)) {
-                free(dex);
+                /* add_buffer_entry has taken ownership of dex and freed it. */
                 goto done;
             }
-            free(dex);
+            /* The archive now owns dex and frees it at zip_close/zip_discard. */
             continue;
         }
         if (parse_native_entry(name, abi, sizeof(abi), &filename) &&

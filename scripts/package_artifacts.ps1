@@ -142,7 +142,12 @@ try {
     try {
         $previousCopyfileDisable = $env:COPYFILE_DISABLE
         $env:COPYFILE_DISABLE = "1"
-        & tar -czf $archiveTempPath "falconpatch-artifacts.json" "LICENSE" "host" "android"
+        # Pass the archive path relative to the staging directory with forward
+        # slashes. An absolute Windows path (e.g. C:\...) makes GNU tar read the
+        # drive-letter colon as a remote "host:path"; a relative path avoids that
+        # and also works with the bsdtar bundled on Windows.
+        $relativeArchive = [IO.Path]::GetRelativePath($stageRoot, $archiveTempPath) -replace '\\', '/'
+        & tar -czf $relativeArchive "falconpatch-artifacts.json" "LICENSE" "host" "android"
         if ($LASTEXITCODE -ne 0) {
             throw "tar failed while creating $archivePath"
         }
