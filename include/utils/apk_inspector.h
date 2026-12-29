@@ -45,6 +45,10 @@ typedef struct {
     int debuggable;
     int test_only;
     int has_manifest;
+    char split_name[128];      /* value of root <manifest split="...">, empty for base */
+    char config_for_split[128]; /* parent split a config split configures */
+    int is_feature_split;
+    int is_split_required;     /* base declares required splits (isSplitRequired) */
 } ManifestInfo;
 
 typedef enum {
@@ -67,6 +71,8 @@ typedef struct {
     int has_manifest;
     int has_resources;
     int has_falcon_bootstrap;
+    int has_inner_apks;      /* archive/stub holds nested .apk members */
+    int has_app_zip_stub;    /* installer stub with assets/app.zip payload */
     int sig_v2;
     int sig_v3;
     int sig_v31;

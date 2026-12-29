@@ -1169,6 +1169,14 @@ static void parse_manifest_element(const unsigned char *chunk, size_t chunk_size
                 set_text(manifest->version_name, sizeof(manifest->version_name), text_value);
             } else if (strcmp(attr_name, "versionCode") == 0) {
                 manifest->version_code = attr_int(attr, pool);
+            } else if (strcmp(attr_name, "split") == 0) {
+                set_text(manifest->split_name, sizeof(manifest->split_name), text_value);
+            } else if (strcmp(attr_name, "configForSplit") == 0) {
+                set_text(manifest->config_for_split, sizeof(manifest->config_for_split), text_value);
+            } else if (strcmp(attr_name, "isFeatureSplit") == 0) {
+                manifest->is_feature_split = bool_value;
+            } else if (strcmp(attr_name, "isSplitRequired") == 0) {
+                manifest->is_split_required = bool_value;
             }
         } else if (strcmp(element_name, "uses-sdk") == 0) {
             if (strcmp(attr_name, "minSdkVersion") == 0) {
@@ -1515,6 +1523,12 @@ int fpatch_inspect_apk(const char *apk_path, ApkInfo *info) {
             info->has_falcon_bootstrap = 1;
         }
 
+        if (ends_with(name, ".apk")) {
+            info->has_inner_apks = 1;
+        } else if (strcmp(name, "assets/app.zip") == 0) {
+            info->has_app_zip_stub = 1;
+        }
+
         detect_unity_entry(info, apk, name);
     }
 
@@ -1628,6 +1642,27 @@ void fpatch_print_inspect_report(const ApkInfo *info) {
         printf("%u", m->target_sdk);
     }
     printf("\n\n");
+
+    puts("Packaging");
+    if (m->split_name[0]) {
+        printf("  Role: split \"%s\"%s\n", m->split_name,
+               m->is_feature_split ? " [feature module]" : "");
+        if (m->config_for_split[0]) {
+            printf("  Configures split: %s\n", m->config_for_split);
+        }
+    } else if (info->has_app_zip_stub || info->has_inner_apks) {
+        printf("  Role: bundle container%s\n",
+               info->has_app_zip_stub ? " (installer stub with assets/app.zip)" : "");
+    } else {
+        printf("  Role: base/standalone APK%s\n",
+               m->is_split_required ? " (declares required config splits)" : "");
+    }
+    if (info->has_app_zip_stub || info->has_inner_apks ||
+        m->is_split_required || m->split_name[0]) {
+        printf("  Tip: run `fpatch splits --source \"%s\"` to enumerate and manage splits.\n",
+               info->path);
+    }
+    printf("\n");
 
     puts("Security");
     printf("  Debuggable: ");

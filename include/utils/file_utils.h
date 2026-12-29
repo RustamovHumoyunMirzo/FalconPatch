@@ -16,6 +16,11 @@ int fpatch_replace_file(const char *source, const char *target,
                         char *error, size_t error_size);
 const char *fpatch_path_basename(const char *path);
 void fpatch_path_dirname(const char *path, char *output, size_t output_size);
+
+/* Invokes callback once per regular file name in dir (not recursive). Returns
+ * the number of entries visited, or -1 if the directory could not be opened. */
+typedef void (*FpatchDirEntryCallback)(const char *name, void *user);
+int fpatch_list_dir(const char *dir, FpatchDirEntryCallback callback, void *user);
 int fpatch_path_join(char *output, size_t output_size,
                      const char *left, const char *right);
 int fpatch_default_output_path(const char *source, char *output, size_t output_size);

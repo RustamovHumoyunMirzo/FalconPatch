@@ -91,5 +91,6 @@ int fp_open_app_module(lua_State *state);
 int fp_open_math_module(lua_State *state);
 int fp_open_unity3d_module(lua_State *state);
 int fp_open_memory_module(lua_State *state);
+int fp_open_fs_module(lua_State *state);
 
 #endif

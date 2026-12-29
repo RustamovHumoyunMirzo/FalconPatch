@@ -82,6 +82,45 @@ typedef struct {
     int (*il2cpp_string_length)(void *str);
     uint32_t (*il2cpp_array_length)(void *array);
 
+    /* IL2CPP reflection / enumeration. */
+    const char *(*il2cpp_image_get_name)(void *image);
+    size_t (*il2cpp_image_get_class_count)(void *image);
+    void *(*il2cpp_image_get_class)(void *image, size_t index);
+    const char *(*il2cpp_class_get_namespace)(void *klass);
+    void *(*il2cpp_class_get_parent)(void *klass);
+    void *(*il2cpp_class_get_fields)(void *klass, void **iter);
+    void *(*il2cpp_class_get_methods)(void *klass, void **iter);
+    void *(*il2cpp_class_get_type)(void *klass);
+    void *(*il2cpp_class_get_image)(void *klass);
+    int (*il2cpp_class_is_valuetype)(void *klass);
+    int (*il2cpp_class_is_enum)(void *klass);
+    int (*il2cpp_class_is_abstract)(void *klass);
+    uint32_t (*il2cpp_class_instance_size)(void *klass);
+    size_t (*il2cpp_class_num_fields)(void *klass);
+    int (*il2cpp_class_get_flags)(void *klass);
+    void *(*il2cpp_class_get_static_field_data)(void *klass);
+    const char *(*il2cpp_field_get_name)(void *field);
+    int (*il2cpp_field_get_flags)(void *field);
+    void (*il2cpp_field_get_value)(void *obj, void *field, void *out);
+    void (*il2cpp_field_set_value)(void *obj, void *field, void *value);
+    const char *(*il2cpp_method_get_name)(void *method);
+    void *(*il2cpp_method_get_return_type)(void *method);
+    uint32_t (*il2cpp_method_get_param_count)(void *method);
+    void *(*il2cpp_method_get_param)(void *method, uint32_t index);
+    const char *(*il2cpp_method_get_param_name)(void *method, uint32_t index);
+    uint32_t (*il2cpp_method_get_flags)(void *method, uint32_t *iflags);
+    const char *(*il2cpp_type_get_name)(void *type);
+    void *(*il2cpp_type_get_object)(void *type);
+    void *(*il2cpp_object_new)(void *klass);
+    void (*il2cpp_runtime_object_init)(void *obj);
+    void *(*il2cpp_value_box)(void *klass, void *data);
+    void *(*il2cpp_object_unbox)(void *obj);
+    void (*il2cpp_gc_disable)(void);
+    void (*il2cpp_gc_enable)(void);
+    void (*il2cpp_gc_collect)(int max_generations);
+    int (*il2cpp_is_debugger_attached)(void);
+    void (*il2cpp_free)(void *ptr);
+
     /* Mono embedding API. */
     void *(*mono_get_root_domain)(void);
     void *(*mono_thread_attach)(void *domain);
@@ -105,6 +144,30 @@ typedef struct {
     char *(*mono_string_to_utf8)(void *str);
     void (*mono_free)(void *ptr);
     const char *(*mono_get_runtime_build_info)(void);
+
+    /* Mono reflection / enumeration. */
+    const char *(*mono_image_get_name)(void *image);
+    const char *(*mono_class_get_namespace)(void *klass);
+    void *(*mono_class_get_parent)(void *klass);
+    void *(*mono_class_get_fields)(void *klass, void **iter);
+    void *(*mono_class_get_methods)(void *klass, void **iter);
+    const char *(*mono_field_get_name)(void *field);
+    uint32_t (*mono_field_get_flags)(void *field);
+    const char *(*mono_method_get_name)(void *method);
+    void *(*mono_method_signature)(void *method);
+    uint32_t (*mono_signature_get_param_count)(void *sig);
+    void *(*mono_class_get_type)(void *klass);
+    const char *(*mono_type_get_name)(void *type);
+    void *(*mono_type_get_object)(void *domain, void *type);
+    int (*mono_class_instance_size)(void *klass);
+    void *(*mono_class_get_image)(void *klass);
+    void *(*mono_object_new)(void *domain, void *klass);
+    void (*mono_runtime_object_init)(void *obj);
+    void *(*mono_object_unbox)(void *obj);
+    void *(*mono_image_get_table_info)(void *image, int table_id);
+    int (*mono_table_info_get_rows)(const void *table);
+    void *(*mono_class_get)(void *image, uint32_t type_token);
+    void (*mono_gc_collect)(int generation);
 } FpUnity;
 
 static FpUnity g_unity;
@@ -155,6 +218,44 @@ static void resolve_il2cpp(void *handle) {
     FP_RESOLVE(handle, il2cpp_string_length, "il2cpp_string_length");
     FP_RESOLVE(handle, il2cpp_array_length, "il2cpp_array_length");
 
+    FP_RESOLVE(handle, il2cpp_image_get_name, "il2cpp_image_get_name");
+    FP_RESOLVE(handle, il2cpp_image_get_class_count, "il2cpp_image_get_class_count");
+    FP_RESOLVE(handle, il2cpp_image_get_class, "il2cpp_image_get_class");
+    FP_RESOLVE(handle, il2cpp_class_get_namespace, "il2cpp_class_get_namespace");
+    FP_RESOLVE(handle, il2cpp_class_get_parent, "il2cpp_class_get_parent");
+    FP_RESOLVE(handle, il2cpp_class_get_fields, "il2cpp_class_get_fields");
+    FP_RESOLVE(handle, il2cpp_class_get_methods, "il2cpp_class_get_methods");
+    FP_RESOLVE(handle, il2cpp_class_get_type, "il2cpp_class_get_type");
+    FP_RESOLVE(handle, il2cpp_class_get_image, "il2cpp_class_get_image");
+    FP_RESOLVE(handle, il2cpp_class_is_valuetype, "il2cpp_class_is_valuetype");
+    FP_RESOLVE(handle, il2cpp_class_is_enum, "il2cpp_class_is_enum");
+    FP_RESOLVE(handle, il2cpp_class_is_abstract, "il2cpp_class_is_abstract");
+    FP_RESOLVE(handle, il2cpp_class_instance_size, "il2cpp_class_instance_size");
+    FP_RESOLVE(handle, il2cpp_class_num_fields, "il2cpp_class_num_fields");
+    FP_RESOLVE(handle, il2cpp_class_get_flags, "il2cpp_class_get_flags");
+    FP_RESOLVE(handle, il2cpp_class_get_static_field_data, "il2cpp_class_get_static_field_data");
+    FP_RESOLVE(handle, il2cpp_field_get_name, "il2cpp_field_get_name");
+    FP_RESOLVE(handle, il2cpp_field_get_flags, "il2cpp_field_get_flags");
+    FP_RESOLVE(handle, il2cpp_field_get_value, "il2cpp_field_get_value");
+    FP_RESOLVE(handle, il2cpp_field_set_value, "il2cpp_field_set_value");
+    FP_RESOLVE(handle, il2cpp_method_get_name, "il2cpp_method_get_name");
+    FP_RESOLVE(handle, il2cpp_method_get_return_type, "il2cpp_method_get_return_type");
+    FP_RESOLVE(handle, il2cpp_method_get_param_count, "il2cpp_method_get_param_count");
+    FP_RESOLVE(handle, il2cpp_method_get_param, "il2cpp_method_get_param");
+    FP_RESOLVE(handle, il2cpp_method_get_param_name, "il2cpp_method_get_param_name");
+    FP_RESOLVE(handle, il2cpp_method_get_flags, "il2cpp_method_get_flags");
+    FP_RESOLVE(handle, il2cpp_type_get_name, "il2cpp_type_get_name");
+    FP_RESOLVE(handle, il2cpp_type_get_object, "il2cpp_type_get_object");
+    FP_RESOLVE(handle, il2cpp_object_new, "il2cpp_object_new");
+    FP_RESOLVE(handle, il2cpp_runtime_object_init, "il2cpp_runtime_object_init");
+    FP_RESOLVE(handle, il2cpp_value_box, "il2cpp_value_box");
+    FP_RESOLVE(handle, il2cpp_object_unbox, "il2cpp_object_unbox");
+    FP_RESOLVE(handle, il2cpp_gc_disable, "il2cpp_gc_disable");
+    FP_RESOLVE(handle, il2cpp_gc_enable, "il2cpp_gc_enable");
+    FP_RESOLVE(handle, il2cpp_gc_collect, "il2cpp_gc_collect");
+    FP_RESOLVE(handle, il2cpp_is_debugger_attached, "il2cpp_is_debugger_attached");
+    FP_RESOLVE(handle, il2cpp_free, "il2cpp_free");
+
     if (g_unity.il2cpp_domain_get && g_unity.il2cpp_class_from_name) {
         g_unity.backend = FP_UNITY_IL2CPP;
         g_unity.domain = g_unity.il2cpp_domain_get();
@@ -187,6 +288,29 @@ static void resolve_mono(void *handle) {
     FP_RESOLVE(handle, mono_string_to_utf8, "mono_string_to_utf8");
     FP_RESOLVE(handle, mono_free, "mono_free");
     FP_RESOLVE(handle, mono_get_runtime_build_info, "mono_get_runtime_build_info");
+
+    FP_RESOLVE(handle, mono_image_get_name, "mono_image_get_name");
+    FP_RESOLVE(handle, mono_class_get_namespace, "mono_class_get_namespace");
+    FP_RESOLVE(handle, mono_class_get_parent, "mono_class_get_parent");
+    FP_RESOLVE(handle, mono_class_get_fields, "mono_class_get_fields");
+    FP_RESOLVE(handle, mono_class_get_methods, "mono_class_get_methods");
+    FP_RESOLVE(handle, mono_field_get_name, "mono_field_get_name");
+    FP_RESOLVE(handle, mono_field_get_flags, "mono_field_get_flags");
+    FP_RESOLVE(handle, mono_method_get_name, "mono_method_get_name");
+    FP_RESOLVE(handle, mono_method_signature, "mono_method_signature");
+    FP_RESOLVE(handle, mono_signature_get_param_count, "mono_signature_get_param_count");
+    FP_RESOLVE(handle, mono_class_get_type, "mono_class_get_type");
+    FP_RESOLVE(handle, mono_type_get_name, "mono_type_get_name");
+    FP_RESOLVE(handle, mono_type_get_object, "mono_type_get_object");
+    FP_RESOLVE(handle, mono_class_instance_size, "mono_class_instance_size");
+    FP_RESOLVE(handle, mono_class_get_image, "mono_class_get_image");
+    FP_RESOLVE(handle, mono_object_new, "mono_object_new");
+    FP_RESOLVE(handle, mono_runtime_object_init, "mono_runtime_object_init");
+    FP_RESOLVE(handle, mono_object_unbox, "mono_object_unbox");
+    FP_RESOLVE(handle, mono_image_get_table_info, "mono_image_get_table_info");
+    FP_RESOLVE(handle, mono_table_info_get_rows, "mono_table_info_get_rows");
+    FP_RESOLVE(handle, mono_class_get, "mono_class_get");
+    FP_RESOLVE(handle, mono_gc_collect, "mono_gc_collect");
 
     if (g_unity.mono_get_root_domain && g_unity.mono_class_from_name) {
         g_unity.backend = FP_UNITY_MONO;
@@ -351,6 +475,246 @@ static size_t field_offset(void *field) {
         return (size_t)g_unity.mono_field_get_offset(field);
     }
     return 0;
+}
+
+/* ---- Backend-aware reflection helpers -------------------------------- */
+
+static int unity_is_il2cpp(void) { return g_unity.backend == FP_UNITY_IL2CPP; }
+static int unity_is_mono(void) { return g_unity.backend == FP_UNITY_MONO; }
+
+static const char *class_name_of(void *klass) {
+    if (!klass) return NULL;
+    if (unity_is_il2cpp() && g_unity.il2cpp_class_get_name) return g_unity.il2cpp_class_get_name(klass);
+    if (unity_is_mono() && g_unity.mono_class_get_name) return g_unity.mono_class_get_name(klass);
+    return NULL;
+}
+
+static const char *class_namespace_of(void *klass) {
+    if (!klass) return NULL;
+    if (unity_is_il2cpp() && g_unity.il2cpp_class_get_namespace) return g_unity.il2cpp_class_get_namespace(klass);
+    if (unity_is_mono() && g_unity.mono_class_get_namespace) return g_unity.mono_class_get_namespace(klass);
+    return NULL;
+}
+
+static void *class_parent_of(void *klass) {
+    if (!klass) return NULL;
+    if (unity_is_il2cpp() && g_unity.il2cpp_class_get_parent) return g_unity.il2cpp_class_get_parent(klass);
+    if (unity_is_mono() && g_unity.mono_class_get_parent) return g_unity.mono_class_get_parent(klass);
+    return NULL;
+}
+
+static lua_Integer class_size_of(void *klass) {
+    if (!klass) return 0;
+    if (unity_is_il2cpp() && g_unity.il2cpp_class_instance_size) return (lua_Integer)g_unity.il2cpp_class_instance_size(klass);
+    if (unity_is_mono() && g_unity.mono_class_instance_size) return (lua_Integer)g_unity.mono_class_instance_size(klass);
+    return 0;
+}
+
+static int class_is_valuetype_of(void *klass) {
+    return (unity_is_il2cpp() && g_unity.il2cpp_class_is_valuetype) ? g_unity.il2cpp_class_is_valuetype(klass) != 0 : 0;
+}
+
+static int class_is_enum_of(void *klass) {
+    return (unity_is_il2cpp() && g_unity.il2cpp_class_is_enum) ? g_unity.il2cpp_class_is_enum(klass) != 0 : 0;
+}
+
+static const char *class_image_name_of(void *klass) {
+    if (!klass) return NULL;
+    if (unity_is_il2cpp() && g_unity.il2cpp_class_get_image && g_unity.il2cpp_image_get_name) {
+        void *image = g_unity.il2cpp_class_get_image(klass);
+        return image ? g_unity.il2cpp_image_get_name(image) : NULL;
+    }
+    if (unity_is_mono() && g_unity.mono_class_get_image && g_unity.mono_image_get_name) {
+        void *image = g_unity.mono_class_get_image(klass);
+        return image ? g_unity.mono_image_get_name(image) : NULL;
+    }
+    return NULL;
+}
+
+static const char *field_name_of(void *field) {
+    if (!field) return NULL;
+    if (unity_is_il2cpp() && g_unity.il2cpp_field_get_name) return g_unity.il2cpp_field_get_name(field);
+    if (unity_is_mono() && g_unity.mono_field_get_name) return g_unity.mono_field_get_name(field);
+    return NULL;
+}
+
+static void *field_type_ptr(void *field) {
+    if (!field) return NULL;
+    if (unity_is_il2cpp() && g_unity.il2cpp_field_get_type) return g_unity.il2cpp_field_get_type(field);
+    if (unity_is_mono() && g_unity.mono_field_get_type) return g_unity.mono_field_get_type(field);
+    return NULL;
+}
+
+static int field_is_static(void *field) {
+    if (unity_is_il2cpp() && g_unity.il2cpp_field_get_flags) return (g_unity.il2cpp_field_get_flags(field) & 0x10) != 0;
+    if (unity_is_mono() && g_unity.mono_field_get_flags) return (g_unity.mono_field_get_flags(field) & 0x10u) != 0;
+    return 0;
+}
+
+static const char *method_name_of(void *method) {
+    if (!method) return NULL;
+    if (unity_is_il2cpp() && g_unity.il2cpp_method_get_name) return g_unity.il2cpp_method_get_name(method);
+    if (unity_is_mono() && g_unity.mono_method_get_name) return g_unity.mono_method_get_name(method);
+    return NULL;
+}
+
+static void *method_return_type_of(void *method) {
+    if (unity_is_il2cpp() && g_unity.il2cpp_method_get_return_type) return g_unity.il2cpp_method_get_return_type(method);
+    return NULL;
+}
+
+static int method_param_count_of(void *method) {
+    if (unity_is_il2cpp() && g_unity.il2cpp_method_get_param_count) return (int)g_unity.il2cpp_method_get_param_count(method);
+    if (unity_is_mono() && g_unity.mono_method_signature && g_unity.mono_signature_get_param_count) {
+        void *sig = g_unity.mono_method_signature(method);
+        return sig ? (int)g_unity.mono_signature_get_param_count(sig) : 0;
+    }
+    return 0;
+}
+
+static int method_is_static_of(void *method) {
+    if (unity_is_il2cpp() && g_unity.il2cpp_method_get_flags) {
+        uint32_t iflags = 0;
+        return (g_unity.il2cpp_method_get_flags(method, &iflags) & 0x10u) != 0;
+    }
+    return 0;
+}
+
+static void *class_system_type_of(void *klass) {
+    if (!klass) return NULL;
+    if (unity_is_il2cpp() && g_unity.il2cpp_class_get_type && g_unity.il2cpp_type_get_object) {
+        void *type = g_unity.il2cpp_class_get_type(klass);
+        return type ? g_unity.il2cpp_type_get_object(type) : NULL;
+    }
+    if (unity_is_mono() && g_unity.mono_class_get_type && g_unity.mono_type_get_object) {
+        void *type = g_unity.mono_class_get_type(klass);
+        return type ? g_unity.mono_type_get_object(g_unity.domain, type) : NULL;
+    }
+    return NULL;
+}
+
+static void push_str_field(lua_State *state, const char *key, const char *value) {
+    if (value) {
+        lua_pushstring(state, value);
+    } else {
+        lua_pushnil(state);
+    }
+    lua_setfield(state, -2, key);
+}
+
+/* Pushes a managed type's display name. The IL2CPP/Mono getters return a heap
+ * string owned by the caller, so it is freed with the backend allocator. */
+static void push_type_name(lua_State *state, void *type) {
+    if (!type) {
+        lua_pushnil(state);
+        return;
+    }
+    if (unity_is_il2cpp() && g_unity.il2cpp_type_get_name) {
+        const char *name = g_unity.il2cpp_type_get_name(type);
+        if (name) {
+            lua_pushstring(state, name);
+            if (g_unity.il2cpp_free) {
+                g_unity.il2cpp_free((void *)(uintptr_t)name);
+            }
+        } else {
+            lua_pushnil(state);
+        }
+        return;
+    }
+    if (unity_is_mono() && g_unity.mono_type_get_name) {
+        const char *name = g_unity.mono_type_get_name(type);
+        if (name) {
+            lua_pushstring(state, name);
+            if (g_unity.mono_free) {
+                g_unity.mono_free((void *)(uintptr_t)name);
+            }
+        } else {
+            lua_pushnil(state);
+        }
+        return;
+    }
+    lua_pushnil(state);
+}
+
+static void push_class_handle(lua_State *state, void *klass) {
+    if (!klass) {
+        lua_pushnil(state);
+        return;
+    }
+    lua_createtable(state, 0, 4);
+    lua_pushstring(state, "class");
+    lua_setfield(state, -2, "kind");
+    lua_pushlightuserdata(state, klass);
+    lua_setfield(state, -2, "ptr");
+    push_str_field(state, "name", class_name_of(klass));
+    push_str_field(state, "namespace", class_namespace_of(klass));
+}
+
+static void push_field_handle(lua_State *state, void *klass, void *field) {
+    if (!field) {
+        lua_pushnil(state);
+        return;
+    }
+    lua_createtable(state, 0, 8);
+    lua_pushstring(state, "field");
+    lua_setfield(state, -2, "kind");
+    lua_pushlightuserdata(state, field);
+    lua_setfield(state, -2, "ptr");
+    lua_pushlightuserdata(state, klass);
+    lua_setfield(state, -2, "class");
+    lua_pushinteger(state, (lua_Integer)field_offset(field));
+    lua_setfield(state, -2, "offset");
+    lua_pushinteger(state, field_type_enum(field));
+    lua_setfield(state, -2, "type");
+    push_str_field(state, "name", field_name_of(field));
+    lua_pushboolean(state, field_is_static(field));
+    lua_setfield(state, -2, "static");
+    push_type_name(state, field_type_ptr(field));
+    lua_setfield(state, -2, "typeName");
+}
+
+static void push_method_handle(lua_State *state, void *klass, void *method) {
+    if (!method) {
+        lua_pushnil(state);
+        return;
+    }
+    lua_createtable(state, 0, 7);
+    lua_pushstring(state, "method");
+    lua_setfield(state, -2, "kind");
+    lua_pushlightuserdata(state, method);
+    lua_setfield(state, -2, "ptr");
+    lua_pushlightuserdata(state, klass);
+    lua_setfield(state, -2, "class");
+    push_str_field(state, "name", method_name_of(method));
+    lua_pushinteger(state, method_param_count_of(method));
+    lua_setfield(state, -2, "params");
+    lua_pushboolean(state, method_is_static_of(method));
+    lua_setfield(state, -2, "static");
+    push_type_name(state, method_return_type_of(method));
+    lua_setfield(state, -2, "returnType");
+}
+
+/* Accepts either a class handle (table) or a "Namespace.Class" string. */
+static void *class_from_arg(lua_State *state, int index) {
+    if (lua_istable(state, index)) {
+        return handle_ptr(state, index);
+    }
+    if (lua_isstring(state, index)) {
+        const char *full = lua_tostring(state, index);
+        const char *dot = strrchr(full, '.');
+        if (dot) {
+            char ns[256];
+            size_t n = (size_t)(dot - full);
+            if (n >= sizeof(ns)) {
+                n = sizeof(ns) - 1;
+            }
+            memcpy(ns, full, n);
+            ns[n] = '\0';
+            return find_class(ns, dot + 1);
+        }
+        return find_class("", full);
+    }
+    return NULL;
 }
 
 /* ---- Managed strings ------------------------------------------------- */
@@ -535,7 +899,7 @@ static int lua_unity_find_class(lua_State *state) {
         }
     }
     klass = find_class(ns, name);
-    push_handle(state, "class", klass);
+    push_class_handle(state, klass);
     return 1;
 }
 
@@ -544,31 +908,15 @@ static int lua_unity_method(lua_State *state) {
     const char *name = luaL_checkstring(state, 2);
     int argc = (int)luaL_optinteger(state, 3, 0);
     ensure_initialized();
-    push_handle(state, "method", resolve_method(klass, name, argc));
+    push_method_handle(state, klass, resolve_method(klass, name, argc));
     return 1;
 }
 
 static int lua_unity_field(lua_State *state) {
     void *klass = handle_ptr(state, 1);
     const char *name = luaL_checkstring(state, 2);
-    void *field;
     ensure_initialized();
-    field = resolve_field(klass, name);
-    if (!field) {
-        lua_pushnil(state);
-        return 1;
-    }
-    lua_createtable(state, 0, 5);
-    lua_pushstring(state, "field");
-    lua_setfield(state, -2, "kind");
-    lua_pushlightuserdata(state, field);
-    lua_setfield(state, -2, "ptr");
-    lua_pushlightuserdata(state, klass);
-    lua_setfield(state, -2, "class");
-    lua_pushinteger(state, (lua_Integer)field_offset(field));
-    lua_setfield(state, -2, "offset");
-    lua_pushinteger(state, field_type_enum(field));
-    lua_setfield(state, -2, "type");
+    push_field_handle(state, klass, resolve_field(klass, name));
     return 1;
 }
 
@@ -1198,6 +1546,505 @@ static int lua_unity_convert(lua_State *state) {
     return 1;
 }
 
+/* ---- Reflection: assemblies, images, classes ------------------------- */
+
+#define FP_MONO_TABLE_TYPEDEF 2
+#define FP_MONO_TOKEN_TYPE_DEF 0x02000000u
+
+static int lua_unity_assemblies(lua_State *state) {
+    int idx = 0;
+    ensure_initialized();
+    lua_newtable(state);
+    if (unity_is_il2cpp() && g_unity.il2cpp_domain_get_assemblies) {
+        size_t count = 0;
+        size_t i;
+        void **assemblies = g_unity.il2cpp_domain_get_assemblies(g_unity.domain, &count);
+        for (i = 0; assemblies && i < count; i++) {
+            void *image = g_unity.il2cpp_assembly_get_image(assemblies[i]);
+            lua_createtable(state, 0, 2);
+            push_str_field(state, "name",
+                (image && g_unity.il2cpp_image_get_name) ? g_unity.il2cpp_image_get_name(image) : NULL);
+            lua_pushlightuserdata(state, image);
+            lua_setfield(state, -2, "image");
+            lua_seti(state, -2, ++idx);
+        }
+    } else if (unity_is_mono()) {
+        size_t i;
+        for (i = 0; i < g_mono_image_count; i++) {
+            lua_createtable(state, 0, 2);
+            push_str_field(state, "name",
+                g_unity.mono_image_get_name ? g_unity.mono_image_get_name(g_mono_images[i]) : NULL);
+            lua_pushlightuserdata(state, g_mono_images[i]);
+            lua_setfield(state, -2, "image");
+            lua_seti(state, -2, (lua_Integer)i + 1);
+        }
+    }
+    return 1;
+}
+
+/* classes([filter] [, limit] [, imageName]) - enumerates loaded classes,
+ * optionally filtered by a substring of the class name/namespace and limited
+ * to a single assembly image. Returns class handles (with name/namespace). */
+static int lua_unity_classes(lua_State *state) {
+    const char *filter = luaL_optstring(state, 1, NULL);
+    int limit = (int)luaL_optinteger(state, 2, 2000);
+    const char *image_filter = luaL_optstring(state, 3, NULL);
+    int count = 0;
+
+    ensure_initialized();
+    lua_newtable(state);
+    if (limit <= 0) {
+        return 1;
+    }
+
+    if (unity_is_il2cpp() && g_unity.il2cpp_domain_get_assemblies &&
+        g_unity.il2cpp_image_get_class_count && g_unity.il2cpp_image_get_class) {
+        size_t na = 0;
+        size_t ai;
+        void **assemblies = g_unity.il2cpp_domain_get_assemblies(g_unity.domain, &na);
+        for (ai = 0; assemblies && ai < na && count < limit; ai++) {
+            void *image = g_unity.il2cpp_assembly_get_image(assemblies[ai]);
+            size_t nc;
+            size_t ci;
+            if (!image) {
+                continue;
+            }
+            if (image_filter && g_unity.il2cpp_image_get_name) {
+                const char *in = g_unity.il2cpp_image_get_name(image);
+                if (!in || !strstr(in, image_filter)) {
+                    continue;
+                }
+            }
+            nc = g_unity.il2cpp_image_get_class_count(image);
+            for (ci = 0; ci < nc && count < limit; ci++) {
+                void *klass = g_unity.il2cpp_image_get_class(image, ci);
+                const char *cn;
+                const char *cns;
+                if (!klass) {
+                    continue;
+                }
+                cn = class_name_of(klass);
+                cns = class_namespace_of(klass);
+                if (filter && !((cn && strstr(cn, filter)) || (cns && strstr(cns, filter)))) {
+                    continue;
+                }
+                push_class_handle(state, klass);
+                lua_seti(state, -2, ++count);
+            }
+        }
+    } else if (unity_is_mono() && g_unity.mono_image_get_table_info &&
+               g_unity.mono_table_info_get_rows && g_unity.mono_class_get) {
+        size_t ii;
+        for (ii = 0; ii < g_mono_image_count && count < limit; ii++) {
+            void *image = g_mono_images[ii];
+            void *table;
+            int rows;
+            int r;
+            if (image_filter && g_unity.mono_image_get_name) {
+                const char *in = g_unity.mono_image_get_name(image);
+                if (!in || !strstr(in, image_filter)) {
+                    continue;
+                }
+            }
+            table = g_unity.mono_image_get_table_info(image, FP_MONO_TABLE_TYPEDEF);
+            rows = table ? g_unity.mono_table_info_get_rows(table) : 0;
+            for (r = 1; r <= rows && count < limit; r++) {
+                void *klass = g_unity.mono_class_get(image, FP_MONO_TOKEN_TYPE_DEF | (uint32_t)r);
+                const char *cn;
+                const char *cns;
+                if (!klass) {
+                    continue;
+                }
+                cn = class_name_of(klass);
+                cns = class_namespace_of(klass);
+                if (cn && strcmp(cn, "<Module>") == 0) {
+                    continue;
+                }
+                if (filter && !((cn && strstr(cn, filter)) || (cns && strstr(cns, filter)))) {
+                    continue;
+                }
+                push_class_handle(state, klass);
+                lua_seti(state, -2, ++count);
+            }
+        }
+    }
+    return 1;
+}
+
+/* ---- Reflection: class members --------------------------------------- */
+
+static int lua_unity_fields(lua_State *state) {
+    void *klass = class_from_arg(state, 1);
+    void *iter = NULL;
+    void *field;
+    int idx = 0;
+    ensure_initialized();
+    lua_newtable(state);
+    if (!klass) {
+        return 1;
+    }
+    if (unity_is_il2cpp() && g_unity.il2cpp_class_get_fields) {
+        while ((field = g_unity.il2cpp_class_get_fields(klass, &iter)) != NULL) {
+            push_field_handle(state, klass, field);
+            lua_seti(state, -2, ++idx);
+        }
+    } else if (unity_is_mono() && g_unity.mono_class_get_fields) {
+        while ((field = g_unity.mono_class_get_fields(klass, &iter)) != NULL) {
+            push_field_handle(state, klass, field);
+            lua_seti(state, -2, ++idx);
+        }
+    }
+    return 1;
+}
+
+static int lua_unity_methods(lua_State *state) {
+    void *klass = class_from_arg(state, 1);
+    void *iter = NULL;
+    void *method;
+    int idx = 0;
+    ensure_initialized();
+    lua_newtable(state);
+    if (!klass) {
+        return 1;
+    }
+    if (unity_is_il2cpp() && g_unity.il2cpp_class_get_methods) {
+        while ((method = g_unity.il2cpp_class_get_methods(klass, &iter)) != NULL) {
+            push_method_handle(state, klass, method);
+            lua_seti(state, -2, ++idx);
+        }
+    } else if (unity_is_mono() && g_unity.mono_class_get_methods) {
+        while ((method = g_unity.mono_class_get_methods(klass, &iter)) != NULL) {
+            push_method_handle(state, klass, method);
+            lua_seti(state, -2, ++idx);
+        }
+    }
+    return 1;
+}
+
+static int lua_unity_class_info(lua_State *state) {
+    void *klass = class_from_arg(state, 1);
+    void *parent;
+    ensure_initialized();
+    if (!klass) {
+        lua_pushnil(state);
+        return 1;
+    }
+    parent = class_parent_of(klass);
+    lua_createtable(state, 0, 8);
+    push_str_field(state, "name", class_name_of(klass));
+    push_str_field(state, "namespace", class_namespace_of(klass));
+    push_str_field(state, "parent", parent ? class_name_of(parent) : NULL);
+    push_str_field(state, "image", class_image_name_of(klass));
+    lua_pushinteger(state, class_size_of(klass));
+    lua_setfield(state, -2, "size");
+    lua_pushboolean(state, class_is_valuetype_of(klass));
+    lua_setfield(state, -2, "valueType");
+    lua_pushboolean(state, class_is_enum_of(klass));
+    lua_setfield(state, -2, "enum");
+    lua_pushlightuserdata(state, klass);
+    lua_setfield(state, -2, "ptr");
+    return 1;
+}
+
+/* dump(class) - class info plus full field and method listings. */
+static int lua_unity_dump(lua_State *state) {
+    ensure_initialized();
+    lua_unity_class_info(state); /* pushes info table (reads class at index 1) */
+    if (lua_isnil(state, -1)) {
+        return 1;
+    }
+    lua_unity_fields(state); /* pushes fields table (reads class at index 1) */
+    lua_setfield(state, -2, "fields");
+    lua_unity_methods(state); /* pushes methods table (reads class at index 1) */
+    lua_setfield(state, -2, "methods");
+    return 1;
+}
+
+/* ---- Object model ---------------------------------------------------- */
+
+static int lua_unity_type_of(lua_State *state) {
+    void *klass = class_from_arg(state, 1);
+    ensure_initialized();
+    push_handle(state, "object", class_system_type_of(klass));
+    return 1;
+}
+
+static int lua_unity_new(lua_State *state) {
+    void *klass = class_from_arg(state, 1);
+    void *obj = NULL;
+    ensure_initialized();
+    if (klass) {
+        if (unity_is_il2cpp() && g_unity.il2cpp_object_new) {
+            obj = g_unity.il2cpp_object_new(klass);
+            if (obj && g_unity.il2cpp_runtime_object_init) {
+                g_unity.il2cpp_runtime_object_init(obj);
+            }
+        } else if (unity_is_mono() && g_unity.mono_object_new) {
+            obj = g_unity.mono_object_new(g_unity.domain, klass);
+            if (obj && g_unity.mono_runtime_object_init) {
+                g_unity.mono_runtime_object_init(obj);
+            }
+        }
+    }
+    push_handle(state, "object", obj);
+    return 1;
+}
+
+static int lua_unity_size_of(lua_State *state) {
+    void *klass = class_from_arg(state, 1);
+    ensure_initialized();
+    lua_pushinteger(state, class_size_of(klass));
+    return 1;
+}
+
+static int lua_unity_unbox(lua_State *state) {
+    void *obj = handle_ptr(state, 1);
+    void *data = NULL;
+    ensure_initialized();
+    if (obj) {
+        if (unity_is_il2cpp() && g_unity.il2cpp_object_unbox) {
+            data = g_unity.il2cpp_object_unbox(obj);
+        } else if (unity_is_mono() && g_unity.mono_object_unbox) {
+            data = g_unity.mono_object_unbox(obj);
+        }
+    }
+    push_handle(state, "valueptr", data);
+    return 1;
+}
+
+static int lua_unity_static_data(lua_State *state) {
+    void *klass = class_from_arg(state, 1);
+    void *data = NULL;
+    ensure_initialized();
+    if (klass && unity_is_il2cpp() && g_unity.il2cpp_class_get_static_field_data) {
+        data = g_unity.il2cpp_class_get_static_field_data(klass);
+    }
+    lua_pushinteger(state, (lua_Integer)(uintptr_t)data);
+    return 1;
+}
+
+static int lua_unity_object_name(lua_State *state) {
+    void *obj = handle_ptr(state, 1);
+    void *result;
+    ensure_initialized();
+    if (!obj) {
+        lua_pushnil(state);
+        return 1;
+    }
+    result = invoke_getter("UnityEngine", "Object", "get_name", obj);
+    return push_managed_string(state, result);
+}
+
+/* ---- Components, type search, hierarchy ------------------------------ */
+
+static int lua_unity_get_component(lua_State *state) {
+    void *go = handle_ptr(state, 1);
+    void *klass = class_from_arg(state, 2);
+    void *type;
+    void *method;
+    void *params[1];
+    void *exc = NULL;
+    ensure_initialized();
+    if (!go || !klass) {
+        lua_pushnil(state);
+        return 1;
+    }
+    type = class_system_type_of(klass);
+    method = resolve_method(find_class("UnityEngine", "GameObject"), "GetComponent", 1);
+    if (!type || !method) {
+        lua_pushnil(state);
+        return 1;
+    }
+    params[0] = type;
+    push_handle(state, "object", runtime_invoke(method, go, params, &exc));
+    return 1;
+}
+
+/* findObjectsOfType(class) - every live instance of a type. Prefers Unity 6's
+ * Object.FindObjectsByType(Type, FindObjectsSortMode) and falls back to the
+ * older Object.FindObjectsOfType(Type). */
+static int lua_unity_find_objects(lua_State *state) {
+    void *klass = class_from_arg(state, 1);
+    void *type;
+    void *objclass;
+    void *method;
+    void *params[2];
+    void *exc = NULL;
+    void *array = NULL;
+    int32_t sort_mode = 0;
+
+    ensure_initialized();
+    if (!klass) {
+        lua_newtable(state);
+        return 1;
+    }
+    type = class_system_type_of(klass);
+    objclass = find_class("UnityEngine", "Object");
+    if (!type || !objclass) {
+        lua_newtable(state);
+        return 1;
+    }
+    method = resolve_method(objclass, "FindObjectsByType", 2);
+    if (method) {
+        params[0] = type;
+        params[1] = &sort_mode;
+        array = runtime_invoke(method, NULL, params, &exc);
+    } else {
+        method = resolve_method(objclass, "FindObjectsOfType", 1);
+        if (method) {
+            params[0] = type;
+            array = runtime_invoke(method, NULL, params, &exc);
+        }
+    }
+    if (exc || !array) {
+        lua_newtable(state);
+        return 1;
+    }
+    push_object_array(state, array);
+    return 1;
+}
+
+/* Resolves obj (GameObject or Transform) to its Transform. */
+static void *to_transform(void *obj) {
+    void *transform;
+    if (!obj) {
+        return NULL;
+    }
+    transform = invoke_getter("UnityEngine", "GameObject", "get_transform", obj);
+    return transform ? transform : obj;
+}
+
+static int lua_unity_child_count(lua_State *state) {
+    void *transform = to_transform(handle_ptr(state, 1));
+    void *boxed;
+    ensure_initialized();
+    if (!transform) {
+        lua_pushinteger(state, 0);
+        return 1;
+    }
+    boxed = invoke_getter("UnityEngine", "Transform", "get_childCount", transform);
+    if (!boxed) {
+        lua_pushinteger(state, 0);
+        return 1;
+    }
+    lua_pushinteger(state, *(const int32_t *)((const char *)boxed + 2 * sizeof(void *)));
+    return 1;
+}
+
+static int lua_unity_parent(lua_State *state) {
+    void *transform = to_transform(handle_ptr(state, 1));
+    ensure_initialized();
+    if (!transform) {
+        lua_pushnil(state);
+        return 1;
+    }
+    push_handle(state, "object", invoke_getter("UnityEngine", "Transform", "get_parent", transform));
+    return 1;
+}
+
+static int lua_unity_child(lua_State *state) {
+    void *transform = to_transform(handle_ptr(state, 1));
+    int32_t index = (int32_t)luaL_checkinteger(state, 2);
+    void *method;
+    void *params[1];
+    void *exc = NULL;
+    ensure_initialized();
+    if (!transform) {
+        lua_pushnil(state);
+        return 1;
+    }
+    method = resolve_method(find_class("UnityEngine", "Transform"), "GetChild", 1);
+    if (!method) {
+        lua_pushnil(state);
+        return 1;
+    }
+    params[0] = &index;
+    push_handle(state, "object", runtime_invoke(method, transform, params, &exc));
+    return 1;
+}
+
+static int lua_unity_children(lua_State *state) {
+    void *transform = to_transform(handle_ptr(state, 1));
+    void *method;
+    void *boxed;
+    int count;
+    int i;
+    ensure_initialized();
+    lua_newtable(state);
+    if (!transform) {
+        return 1;
+    }
+    boxed = invoke_getter("UnityEngine", "Transform", "get_childCount", transform);
+    count = boxed ? *(const int32_t *)((const char *)boxed + 2 * sizeof(void *)) : 0;
+    method = resolve_method(find_class("UnityEngine", "Transform"), "GetChild", 1);
+    if (!method || count <= 0) {
+        return 1;
+    }
+    for (i = 0; i < count; i++) {
+        int32_t index = i;
+        void *params[1];
+        void *exc = NULL;
+        void *child;
+        params[0] = &index;
+        child = runtime_invoke(method, transform, params, &exc);
+        if (exc) {
+            continue;
+        }
+        push_handle(state, "object", child);
+        lua_seti(state, -2, i + 1);
+    }
+    return 1;
+}
+
+/* ---- GC and debugger ------------------------------------------------- */
+
+static int lua_unity_gc_disable(lua_State *state) {
+    ensure_initialized();
+    if (unity_is_il2cpp() && g_unity.il2cpp_gc_disable) {
+        g_unity.il2cpp_gc_disable();
+        lua_pushboolean(state, 1);
+    } else {
+        lua_pushboolean(state, 0);
+    }
+    return 1;
+}
+
+static int lua_unity_gc_enable(lua_State *state) {
+    ensure_initialized();
+    if (unity_is_il2cpp() && g_unity.il2cpp_gc_enable) {
+        g_unity.il2cpp_gc_enable();
+        lua_pushboolean(state, 1);
+    } else {
+        lua_pushboolean(state, 0);
+    }
+    return 1;
+}
+
+static int lua_unity_gc_collect(lua_State *state) {
+    int generation = (int)luaL_optinteger(state, 1, -1);
+    ensure_initialized();
+    if (unity_is_il2cpp() && g_unity.il2cpp_gc_collect) {
+        g_unity.il2cpp_gc_collect(generation);
+        lua_pushboolean(state, 1);
+    } else if (unity_is_mono() && g_unity.mono_gc_collect) {
+        g_unity.mono_gc_collect(generation);
+        lua_pushboolean(state, 1);
+    } else {
+        lua_pushboolean(state, 0);
+    }
+    return 1;
+}
+
+static int lua_unity_debugger_attached(lua_State *state) {
+    ensure_initialized();
+    if (unity_is_il2cpp() && g_unity.il2cpp_is_debugger_attached) {
+        lua_pushboolean(state, g_unity.il2cpp_is_debugger_attached());
+    } else {
+        lua_pushboolean(state, 0);
+    }
+    return 1;
+}
+
 int fp_open_unity3d_module(lua_State *state) {
     static const luaL_Reg functions[] = {
         {"available", lua_unity_available},
@@ -1205,11 +2052,35 @@ int fp_open_unity3d_module(lua_State *state) {
         {"unityVersion", lua_unity_version},
         {"info", lua_unity_info},
         {"findClass", lua_unity_find_class},
+        {"class", lua_unity_find_class},
         {"method", lua_unity_method},
         {"field", lua_unity_field},
         {"getField", lua_unity_get_field},
         {"setField", lua_unity_set_field},
         {"invoke", lua_unity_invoke},
+        {"assemblies", lua_unity_assemblies},
+        {"images", lua_unity_assemblies},
+        {"classes", lua_unity_classes},
+        {"fields", lua_unity_fields},
+        {"methods", lua_unity_methods},
+        {"classInfo", lua_unity_class_info},
+        {"dump", lua_unity_dump},
+        {"typeOf", lua_unity_type_of},
+        {"new", lua_unity_new},
+        {"sizeOf", lua_unity_size_of},
+        {"unbox", lua_unity_unbox},
+        {"staticData", lua_unity_static_data},
+        {"objectName", lua_unity_object_name},
+        {"getComponent", lua_unity_get_component},
+        {"findObjectsOfType", lua_unity_find_objects},
+        {"childCount", lua_unity_child_count},
+        {"child", lua_unity_child},
+        {"parent", lua_unity_parent},
+        {"children", lua_unity_children},
+        {"gcDisable", lua_unity_gc_disable},
+        {"gcEnable", lua_unity_gc_enable},
+        {"gcCollect", lua_unity_gc_collect},
+        {"debuggerAttached", lua_unity_debugger_attached},
         {"className", lua_unity_class_name},
         {"readString", lua_unity_read_string},
         {"newString", lua_unity_new_string},

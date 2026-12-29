@@ -13,6 +13,7 @@
 #include <windows.h>
 #define FPATCH_MKDIR(path) _mkdir(path)
 #else
+#include <dirent.h>
 #include <unistd.h>
 #define FPATCH_MKDIR(path) mkdir(path, 0755)
 #endif
@@ -22,6 +23,57 @@ static void set_error(char *error, size_t error_size, const char *format,
     if (error && error_size) {
         snprintf(error, error_size, format, path ? path : "");
     }
+}
+
+int fpatch_list_dir(const char *dir, FpatchDirEntryCallback callback, void *user) {
+    int count = 0;
+    if (!dir || !callback) {
+        return -1;
+    }
+#ifdef _WIN32
+    {
+        char pattern[1024];
+        WIN32_FIND_DATAA entry;
+        HANDLE handle;
+        if ((size_t)snprintf(pattern, sizeof(pattern), "%s\\*", dir) >= sizeof(pattern)) {
+            return -1;
+        }
+        handle = FindFirstFileA(pattern, &entry);
+        if (handle == INVALID_HANDLE_VALUE) {
+            return -1;
+        }
+        do {
+            if (!(entry.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
+                callback(entry.cFileName, user);
+                count++;
+            }
+        } while (FindNextFileA(handle, &entry));
+        FindClose(handle);
+    }
+#else
+    {
+        DIR *handle = opendir(dir);
+        struct dirent *entry;
+        if (!handle) {
+            return -1;
+        }
+        while ((entry = readdir(handle)) != NULL) {
+            char full[1024];
+            if (entry->d_name[0] == '.') {
+                continue;
+            }
+            if ((size_t)snprintf(full, sizeof(full), "%s/%s", dir, entry->d_name) >= sizeof(full)) {
+                continue;
+            }
+            if (fpatch_file_exists(full)) {
+                callback(entry->d_name, user);
+                count++;
+            }
+        }
+        closedir(handle);
+    }
+#endif
+    return count;
 }
 
 int fpatch_file_exists(const char *path) {

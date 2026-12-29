@@ -100,10 +100,12 @@ fpatch inspect --source app.apk
 fpatch inspect --apk app.apk
 ```
 
-The report covers package/version/SDK metadata, debuggable and test-only flags,
-certificate SHA-256, v2/v3 signature blocks, DEX inventory, application class,
-native ABIs, ELF libraries, `System.load`/`System.loadLibrary` calls, declared
-native methods and their parameter/return types, and bootstrap strategy hints.
+The report covers package/version/SDK metadata, a **Packaging** section (split
+role, or whether the file is a bundle container / installer stub), debuggable
+and test-only flags, certificate SHA-256, v2/v3 signature blocks, DEX inventory,
+application class, native ABIs, ELF libraries, `System.load`/`System.loadLibrary`
+calls, declared native methods and their parameter/return types, and bootstrap
+strategy hints.
 
 Use advanced NDK-only mode for ELF and ZIP details:
 
@@ -125,6 +127,19 @@ fpatch inspect-module --source app.apk --target mylib --abi arm64-v8a
 ```
 
 See [inspect-module.md](inspect-module.md) for the detailed evidence model.
+
+## Manage Splits
+
+`splits` detects and classifies an App Bundle split set from an APK, a directory,
+a `.xapk`/`.apks`/`.apkm` archive, or an installer stub, then selects and
+extracts the minimal base + ABI set for injection.
+
+```powershell
+fpatch splits --source game.xapk
+fpatch splits --source game.xapk --abi arm64-v8a --extract-to build/game-splits
+```
+
+See [splits.md](splits.md) for roles, coherence checks, and extraction.
 
 ## Inject: Smallest Example
 
@@ -372,7 +387,22 @@ Asset basenames must be unique to prevent accidental replacement.
 
 ## Split APKs
 
-Pass the base APK as `--source` and every installed split as `--split`:
+Most apps ship as an App Bundle split set. Let `fpatch splits` discover and
+classify the members first - it accepts a single APK, a directory of splits, a
+`.xapk`/`.apks`/`.apkm` archive, or an installer **stub** whose `assets/app.zip`
+holds the real splits (common on mirror sites), and unwraps each automatically:
+
+```powershell
+fpatch splits --source game.xapk
+fpatch splits --source game.xapk --abi arm64-v8a --extract-to build/game-splits
+```
+
+It reports the package, version, per-member role (base / abi / density /
+language / feature), coherence of the set, and the ABIs/languages/densities
+present, then can extract the minimal base + ABI set and print a ready-to-run
+injection. See [splits.md](splits.md) for the full reference.
+
+Then inject, passing the base as `--source` and every needed split as `--split`:
 
 ```powershell
 fpatch inject --source base.apk \
@@ -384,8 +414,9 @@ fpatch inject --source base.apk \
 FalconPatch inspects ABIs across the set, patches the base, strips stale
 signature entries from every split, aligns every output, and signs all outputs
 with the same key. Split outputs use `<original-name>-fpatch.apk` beside the
-base output. Extract `.apks` containers first and pass their APK members
-explicitly; FalconPatch does not rewrite bundletool `toc.pb` metadata.
+base output. `fpatch inject` consumes APK files, so use `fpatch splits
+--extract-to` to materialize members from a container first; FalconPatch does
+not rewrite bundletool `toc.pb` metadata.
 
 ## Signing
 

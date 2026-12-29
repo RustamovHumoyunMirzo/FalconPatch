@@ -66,6 +66,7 @@ add_library(falconpatch SHARED
     src/modules/app_module.c
     src/modules/assets_module.c
     src/modules/events_module.c
+    src/modules/fs_module.c
     src/modules/gui_module.c
     src/modules/intent_module.c
     src/modules/jni_module.c

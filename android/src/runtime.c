@@ -163,6 +163,7 @@ int fp_runtime_start(JNIEnv *env, jobject context) {
     fp_lua_register_module("math", fp_open_math_module);
     fp_lua_register_module("unity3d", fp_open_unity3d_module);
     fp_lua_register_module("memory", fp_open_memory_module);
+    fp_lua_register_module("fs", fp_open_fs_module);
     if (!fp_load_native_modules()) {
         fp_log(ANDROID_LOG_ERROR, FPATCH_LOG_TAG, "One or more native modules failed to load.");
         goto done;

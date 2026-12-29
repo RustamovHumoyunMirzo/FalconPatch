@@ -39,6 +39,7 @@ import android.widget.ImageView;
 import android.widget.ListView;
 import android.widget.Switch;
 import android.webkit.WebView;
+import java.io.File;
 import java.io.InputStream;
 import java.io.StringReader;
 import java.lang.ref.WeakReference;
@@ -125,6 +126,60 @@ public final class RuntimeBridge {
 
     public static String packageName(Context context) {
         return context == null ? null : context.getPackageName();
+    }
+
+    private static String absPath(File file) {
+        return file == null ? null : file.getAbsolutePath();
+    }
+
+    /* App-scoped directories for the `fs` Lua module. Each is resolved by the
+     * framework for this exact app/user, which is why they are not derived from
+     * the package name on the native side. */
+    public static String filesDir(Context context) {
+        try { return context == null ? null : absPath(context.getFilesDir()); }
+        catch (Throwable t) { return null; }
+    }
+
+    public static String cacheDir(Context context) {
+        try { return context == null ? null : absPath(context.getCacheDir()); }
+        catch (Throwable t) { return null; }
+    }
+
+    public static String codeCacheDir(Context context) {
+        try { return context == null ? null : absPath(context.getCodeCacheDir()); }
+        catch (Throwable t) { return null; }
+    }
+
+    public static String dataDir(Context context) {
+        try {
+            if (context == null) {
+                return null;
+            }
+            ApplicationInfo info = context.getApplicationInfo();
+            return info == null ? null : info.dataDir;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    public static String externalFilesDir(Context context) {
+        try { return context == null ? null : absPath(context.getExternalFilesDir(null)); }
+        catch (Throwable t) { return null; }
+    }
+
+    public static String externalCacheDir(Context context) {
+        try { return context == null ? null : absPath(context.getExternalCacheDir()); }
+        catch (Throwable t) { return null; }
+    }
+
+    public static String obbDir(Context context) {
+        try { return context == null ? null : absPath(context.getObbDir()); }
+        catch (Throwable t) { return null; }
+    }
+
+    public static String packageCodePath(Context context) {
+        try { return context == null ? null : context.getPackageCodePath(); }
+        catch (Throwable t) { return null; }
     }
 
     public static String currentActivityName() {

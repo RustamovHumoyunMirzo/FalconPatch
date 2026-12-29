@@ -24,6 +24,7 @@ shared table.
 - [`unity3d`](unity3d.md): Unity (IL2CPP/Mono) scene, object, and component inspection
 - [`math`](math.md): game-math helpers, vectors, and world-to-screen projection
 - [`memory`](memory.md): module offsets, typed read/write, pointer chains, and signature scans
+- [`fs`](fs.md): device-side filesystem - app directories, read/write, listing, and management
 
 Imported APIs are available only after loading their module:
 
